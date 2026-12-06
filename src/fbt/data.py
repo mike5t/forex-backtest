@@ -319,7 +319,9 @@ def resample(
         Set it smaller (e.g. ``"1h"``) to treat shorter closures as session breaks.
     min_coverage:
         A bucket is kept only if its first-to-last source bar spans at least this
-        fraction of the bucket's duration.  This removes the stub bars at session
+        fraction of the bucket's duration.  Coverage is measured against the full
+        bucket, so resampling an intraday ``session`` window to D1 drops those days:
+        eight hours of London bars are not a full day and should not be sold as one.  This removes the stub bars at session
         edges (a Sunday 22:00-24:00 "day", the Friday H4 bucket that starts at 22:00,
         a day with only a handful of stray bars) instead of presenting them as full
         bars.  Internal data holes do not invalidate a bucket on their own; the span

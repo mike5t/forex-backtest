@@ -8,7 +8,6 @@ The package is deliberately small and layered:
 ``walkforward`` rolling train/validate windows, stitched out-of-sample curve
 ``metrics``     per-window and aggregate statistics, degradation
 ``report``      equity curve, window table, CSV and JSON under ``out/``
-``runner``      one-call pipeline tying the above together
 ``strategies``  the translated strategies, one module each
 
 The proof run is ``scripts/run_proof.py``; the captain's entry point is
