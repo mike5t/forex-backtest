@@ -1,0 +1,102 @@
+# Liquidity Sweep MSS FVG: can the inputs be tuned into an edge?
+
+The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the captain's Pine script at the values it was written with and found no edge: **the optimiser was pinned, so nothing was fitted.** This study asks the next question - is there a combination of the script's own four inputs that does have an edge - and answers it out of sample, one calendar year at a time, newest first.
+
+**Status:** running: 2026 complete; 2025 in progress. Updated 2026-12-06 16:24 UTC.
+
+## Headline, newest year first
+
+Out-of-sample only: parameters are chosen on the 28-day training block and then traded untouched on the following unseen week. Each year starts again at the configured 1,000,000 of quote currency, so years are independent measurements. "Fixed" is the Pine-default run on the identical windows.
+
+| year | pair | timeframe | fixed OOS | tuned OOS | delta | tuned PF | tuned win | tuned trades | tuned max DD | beats fixed? |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 2026 | GBPUSD | M15 | +0.36% | **-0.64%** | -1.00 pp | 0.74 | 26.8% | 168 | -0.98% | no |
+| 2026 | GBPUSD | H1 | +0.08% | **-0.39%** | -0.47 pp | 0.74 | 28.6% | 56 | -0.67% | no |
+| 2026 | USDJPY | M15 | -0.37% | **-29.93%** | -29.57 pp | 0.89 | 36.2% | 163 | -56.29% | no |
+| 2026 | USDJPY | H1 | -52.81% | **-50.91%** | +1.90 pp | 0.35 | 38.1% | 21 | -52.74% | yes |
+
+### Parameter churn by year
+
+Churn is the share of consecutive windows in which the optimiser changed that input. A strategy whose optimal settings churn every week is noise; the column after churn is the number of distinct combinations chosen out of the 108, its most frequent combination's share, and the share of consecutive windows where the whole combination changed.
+
+| year | pair | timeframe | pivot | structure | timeout | reward:risk | distinct combos | top combo | any field changed |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 2026 | GBPUSD | M15 | 48% | 37% | 50% | 57% | 30/108 | 8.5% | 83% |
+| 2026 | GBPUSD | H1 | 50% | 37% | 50% | 50% | 34/108 | 8.5% | 85% |
+| 2026 | USDJPY | M15 | 50% | 48% | 48% | 33% | 32/108 | 8.5% | 83% |
+| 2026 | USDJPY | H1 | 43% | 30% | 35% | 41% | 26/108 | 14.9% | 72% |
+
+## Method
+
+* **Grid** (unchanged from the brief, no extra inputs): `pivot_length` 2/3/4/5, `structure_length` 3/5/8, `max_wait_bars` 20/30/50, `reward_risk` 1.5/2.0/3.0 = 108 combinations per window. The full grid was affordable: a 28-day M15 training block is about 1,900 bars and the whole 108-combination grid optimises on it in under two seconds.
+* **Protocol**: the harness defaults from the fixed study - 28-day training block, 7-day validation block, 7-day step, 3 days of warmup, ruin stop at 10% of starting cash, out-of-sample equity stitched per slice. Optimised on the strategy's own metric (`Sharpe Ratio`) inside each training block.
+* **Comparison**: the identical windows re-run at the Pine defaults (`pivot_length=3`, `structure_length=5`, `max_wait_bars=30`, `reward_risk=2.0`) through the same code path, so the tuned-vs-fixed delta is paired by window.
+* **Costs**: realistic retail only - spread 0.6 pips GBPUSD / 0.7 USDJPY, 0.2 pips slippage per fill, 7 USD per lot round turn, 30:1 leverage, fixed 1 lot on 1,000,000 initial capital, entries at the signal bar's close. No M5 (cost and noise dominated it) and no Pine cost model (its 0.01% commission is more expensive than a real retail account, so it is not the optimistic case it sounds like).
+* **Data**: the captain's IC Markets M1 exports resampled segment-aware to M15 and H1, as in the fixed study.
+* **R** is a trade's P&L divided by the money at risk at entry, which is independent of account size and account currency. `R gross` adds the round-trip cost back, i.e. the edge before costs.
+
+## 2026
+
+validation windows from 2026-01-02 to 2026-11-24, 47 windows (partial year: the data ends mid-year).
+
+Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 1 of 4 slices, by a mean -7.28 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+
+| pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| GBPUSD | M15 | fixed | +0.36% | -0.49% | 1.16 | 37.0% | 184 | -0.037 | -0.4 | +0.070 | 32.1% | 59.8% |
+| GBPUSD | M15 | tuned | -0.64% | -0.98% | 0.74 | 26.8% | 168 | -0.278 | -2.9 | -0.173 | 22.0% | 67.3% |
+| GBPUSD | H1 | fixed | +0.08% | -0.47% | 1.06 | 37.5% | 56 | -0.024 | -0.1 | +0.023 | 23.2% | 57.1% |
+| GBPUSD | H1 | tuned | -0.39% | -0.67% | 0.74 | 28.6% | 56 | -0.273 | -1.7 | -0.227 | 17.9% | 60.7% |
+| USDJPY | M15 | fixed | -0.37% | -35.79% | 1.00 | 40.8% | 169 | -0.009 | -0.1 | +0.079 | 32.0% | 54.4% |
+| USDJPY | M15 | tuned | -29.93% | -56.29% | 0.89 | 36.2% | 163 | -0.102 | -1.0 | -0.009 | 31.3% | 56.4% |
+| USDJPY | H1 | fixed | -52.81% | -54.57% | 0.43 | 34.5% | 29 | -0.244 | -1.3 | -0.206 | 13.8% | 51.7% |
+| USDJPY | H1 | tuned | -50.91% | -52.74% | 0.35 | 38.1% | 21 | -0.330 | -1.5 | -0.290 | 9.5% | 52.4% |
+
+**Tuned vs fixed, paired by window**
+
+| pair | timeframe | return delta | windows tuned better | mean window delta | t |
+|---|---|---:|---:|---:|---:|
+| GBPUSD | M15 | -1.00 pp | 20/47 (43%) | -0.021 pp | -2.4 |
+| GBPUSD | H1 | -0.47 pp | 12/47 (26%) | -0.010 pp | -1.8 |
+| USDJPY | M15 | -29.57 pp | 22/47 (47%) | -0.712 pp | -0.6 |
+| USDJPY | H1 | +1.90 pp | 8/47 (17%) | +0.052 pp | +0.1 |
+
+**Chosen values across the year**
+
+| pair | timeframe | pivot length | structure length | timeout (bars) | reward:risk | most frequent combination |
+|---|---|---|---|---|---|---|
+| GBPUSD | M15 | 2 (21.3%), 3 (40.4%), 4 (17%), 5 (21.3%) | 3 (34%), 5 (29.8%), 8 (36.2%) | 20 (36.2%), 30 (23.4%), 50 (40.4%) | 1.5 (27.7%), 2.0 (27.7%), 3.0 (44.7%) | pivot length=2, structure length=3, timeout (bars)=50, reward:risk=1.5 (8.5%) |
+| GBPUSD | H1 | 2 (27.7%), 3 (29.8%), 4 (23.4%), 5 (19.1%) | 3 (31.9%), 5 (31.9%), 8 (36.2%) | 20 (53.2%), 30 (19.1%), 50 (27.7%) | 1.5 (36.2%), 2.0 (29.8%), 3.0 (34%) | pivot length=3, structure length=3, timeout (bars)=20, reward:risk=1.5 (8.5%) |
+| USDJPY | M15 | 2 (19.1%), 3 (17%), 4 (25.5%), 5 (38.3%) | 3 (27.7%), 5 (42.6%), 8 (29.8%) | 20 (34%), 30 (34%), 50 (31.9%) | 1.5 (63.8%), 2.0 (17%), 3.0 (19.1%) | pivot length=5, structure length=5, timeout (bars)=30, reward:risk=1.5 (8.5%) |
+| USDJPY | H1 | 2 (31.9%), 3 (25.5%), 4 (10.6%), 5 (31.9%) | 3 (61.7%), 5 (19.1%), 8 (19.1%) | 20 (72.3%), 30 (17%), 50 (10.6%) | 1.5 (61.7%), 2.0 (14.9%), 3.0 (23.4%) | pivot length=2, structure length=3, timeout (bars)=20, reward:risk=1.5 (14.9%) |
+
+## Does tuning turn a losing strategy into a winner? (provisional)
+
+Calendar years finished so far: 1 (2026), 4 slice-years. **The tuned version was profitable in 0 of 4 slice-years and beat the fixed inputs in 1 of 4.** This section is provisional while later years run. Chaining each slice's years together gives:
+
+| pair | timeframe | fixed chained | tuned chained | profitable years | tuned beats fixed | ruined years | mean R tuned | mean R fixed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| GBPUSD | H1 | +0.08% | -0.39% | 0/1 | 0/1 | 0 | -0.273 | -0.024 |
+| GBPUSD | M15 | +0.36% | -0.64% | 0/1 | 0/1 | 0 | -0.278 | -0.037 |
+| USDJPY | H1 | -52.81% | -50.91% | 0/1 | 1/1 | 0 | -0.330 | -0.244 |
+| USDJPY | M15 | -0.37% | -29.93% | 0/1 | 0/1 | 0 | -0.102 | -0.009 |
+
+Compounding the four slice series together, the tuned version -65.96% against the fixed version's -52.78%. Mean R per trade across every slice-year: tuned -0.246 against fixed -0.079. Mean consecutive-window churn across every input and slice: 44% (worst 57%).
+
+**Bottom line: no. Tuning does not turn this into a break-even or profitable strategy out of sample.** Every slice-year still lost money after realistic costs, and the 108-combination search on four weeks of data did not find a setting that survived the next unseen week. That is the expected outcome when the underlying setup has no edge: an optimiser can only re-arrange losses, and the selection it performs on the training block is paid for on the validation block.
+
+Two details matter for reading the tables honestly. First, the optimiser sees four weeks and is then judged on one; with 108 combinations it will always find a training-window winner, so a positive in-sample number is guaranteed and only the out-of-sample column is evidence. Second, the fixed-input rows are re-measured here on the identical windows rather than copied from the fixed study, because that study compounded one account across eleven years while these slices restart each year.
+
+
+## Reproducing
+
+```bash
+# one year at a time, newest first, writing and committing after each year
+python scripts/run_liquidity_sweep_optimise.py --out /path/to/results
+
+# one slice
+python scripts/run_liquidity_sweep_optimise.py --years 2026 --pairs GBPUSD --timeframes M15 --out /tmp/tune
+```
+
+Per-run artefacts (`summary.md`, `summary.json`, `windows.csv`, `trades.csv`, `equity_curve.png`) for every pair, timeframe, year and variant are written next to the study output, outside the repository.
+
