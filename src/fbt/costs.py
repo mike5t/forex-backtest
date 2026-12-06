@@ -89,6 +89,9 @@ class Costs:
     sizing:
         ``fixed_lots`` trades a constant lot size; ``fixed_risk`` sizes each trade so
         that a stop-out loses ``risk_pct`` of current equity (requires a stop price).
+        Either way, an order the broker's leverage cannot margin is skipped, not
+        silently shrunk: a fixed lot size that quietly becomes 0.02 lots would make
+        the recorded results a different strategy than the one being tested.
     lots:
         Lot size for ``fixed_lots``.
     risk_pct:
@@ -195,11 +198,21 @@ class Costs:
         equity: float,
         stop_distance: float | None = None,
     ) -> int:
-        """Number of units (base currency) to trade, capped by available leverage.
+        """Number of units (base currency) to trade, or 0 if the broker cannot margin it.
 
         For ``fixed_risk`` sizing ``stop_distance`` is the absolute price distance
         from entry to the protective stop; a missing or zero stop raises rather than
         guessing a size, because a risk model without a stop is not a risk model.
+
+        The stop distance is measured from the signal bar's close to the stop price.
+        The fill happens at the next bar's open, so a gap changes the realised risk
+        slightly; sizing off the signal bar is what Pine does too.
+
+        Returning 0 means "no trade": the leverage in ``leverage`` is the broker's
+        cap, and a position above it would be rejected by the broker in real life.
+        Down-sizing it silently would change the strategy under test, and after the
+        account has shrunk that silent down-sizing is exactly what makes fixed-lot
+        percentage returns explode.
         """
         if price <= 0 or equity <= 0:
             return 0
@@ -214,7 +227,8 @@ class Costs:
             risk_amount = equity * self.risk_pct
             units = risk_amount / stop_distance
         max_units = equity * self.leverage / price
-        units = min(units, max_units)
+        if units > max_units:
+            return 0
         return int(units)
 
     def describe(self, spec: PairSpec) -> dict[str, object]:

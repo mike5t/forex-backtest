@@ -41,6 +41,11 @@ class WalkForwardConfig:
 
     ``train``/``validate``/``step``/``warmup`` accept anything ``pandas.Timedelta``
     understands (``"28D"``, ``"4W"`` is not a timedelta, so use ``"28D"``).
+
+    ``ruin_fraction`` stops the run once equity falls below that fraction of the
+    starting cash.  Continuing past ruin would measure a fixed-lot strategy on an
+    account that can no longer fund its lot size, and its percentage returns would be
+    arithmetic on pennies rather than a tradeable result.
     """
 
     pair: str = "GBPUSD"
@@ -52,6 +57,7 @@ class WalkForwardConfig:
     min_train_bars: int = 200
     min_validate_bars: int = 50
     include_partial_last: bool = True
+    ruin_fraction: float = 0.10
     optimize_metric: str | None = None
     max_tries: int | None = None
     costs: Costs | None = None
@@ -85,6 +91,7 @@ class WalkForwardConfig:
             "step": self.step or self.validate,
             "warmup": self.warmup,
             "optimize_metric": self.optimize_metric,
+            "ruin_fraction": self.ruin_fraction,
         }
 
 
@@ -239,6 +246,7 @@ class WalkForwardResult:
     resample: dict[str, Any] = field(default_factory=dict)
     elapsed_seconds: float = 0.0
     skipped: list[dict[str, Any]] = field(default_factory=list)
+    ruin: dict[str, Any] | None = None
 
     @property
     def oos_trades(self) -> pd.DataFrame:
@@ -252,6 +260,7 @@ class WalkForwardResult:
             "resample": self.resample,
             "windows": len(self.windows),
             "windows_with_errors": int(sum(1 for w in self.windows if w.error)),
+            "ruin": self.ruin,
             "aggregate": self.aggregate,
             "degradation": self.degradation,
             "elapsed_seconds": round(self.elapsed_seconds, 2),
@@ -320,6 +329,8 @@ def run_walkforward(
     results: list[WindowResult] = []
     skipped: list[dict[str, Any]] = []
     cash = float(costs.initial_cash)
+    ruin: dict[str, Any] | None = None
+    ruin_level = float(costs.initial_cash) * config.ruin_fraction
 
     for window in windows:
         if config.progress and (window.index % 25 == 0 or window.index == len(windows) - 1):
@@ -404,6 +415,15 @@ def run_walkforward(
                 )
             )
             cash = float(oos_equity.iloc[-1])
+            if cash <= ruin_level:
+                ruin = {
+                    "window": window.index,
+                    "val_start": window.val_start,
+                    "val_end": window.val_end,
+                    "equity": cash,
+                    "threshold": ruin_level,
+                }
+                break
         except Exception as exc:  # noqa: BLE001 - one bad window must not kill the run
             skipped.append({"window": window.as_dict(), "error": f"{type(exc).__name__}: {exc}"})
             results.append(WindowResult(window=window, error=f"{type(exc).__name__}: {exc}"))
@@ -437,6 +457,7 @@ def run_walkforward(
         resample=dict(frame.attrs.get("resample", {})),
         elapsed_seconds=elapsed,
         skipped=skipped,
+        ruin=ruin,
     )
 
 

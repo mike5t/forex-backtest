@@ -230,7 +230,16 @@ def render_markdown(result: WalkForwardResult, *, title: str) -> str:
         f"step **{cfg.step or cfg.validate}**, warmup **{cfg.warmup}**"
     )
     lines.append(f"- Optimiser metric: **{cfg.optimize_metric or 'strategy default'}**")
-    lines.append(f"- Runtime: **{result.elapsed_seconds:.1f}s**\n")
+    lines.append(f"- Runtime: **{result.elapsed_seconds:.1f}s**")
+    if result.ruin:
+        lines.append(
+            f"- **Ruin:** stopped after the window ending "
+            f"{pd.Timestamp(result.ruin['val_end']):%Y-%m-%d}, equity "
+            f"{result.ruin['equity']:,.2f} fell below the "
+            f"{result.ruin['threshold']:,.2f} floor ({cfg.ruin_fraction:.0%} of start). "
+            "Later windows would test a strategy the account can no longer fund."
+        )
+    lines.append("")
 
     lines.append("## Costs\n")
     lines.append("| item | value |\n|---|---|")
@@ -284,6 +293,12 @@ def render_markdown(result: WalkForwardResult, *, title: str) -> str:
             "",
         ),
         (
+            "median annualised return",
+            _fmt(deg.get("is_annualized_return_pct_median"), suffix="%"),
+            _fmt(deg.get("oos_annualized_return_pct_median"), suffix="%"),
+            _fmt(deg.get("annualized_return_degradation_pp_median"), suffix=" pp"),
+        ),
+        (
             "profitable windows",
             _fmt(deg.get("is_positive_window_share_pct"), suffix="%"),
             _fmt(deg.get("oos_positive_window_share_pct"), suffix="%"),
@@ -296,8 +311,12 @@ def render_markdown(result: WalkForwardResult, *, title: str) -> str:
     )
     lines.append("")
     lines.append(
-        f"Return efficiency (out-of-sample share of in-sample annualised return): "
-        f"**{_fmt(deg.get('return_efficiency'), 2)}**\n"
+        "Return efficiency is the out-of-sample share of the in-sample annualised "
+        "return, using medians: "
+        f"**{_fmt(deg.get('return_efficiency'), 2)}** "
+        f"(means: {_fmt(deg.get('return_efficiency_mean'), 2)}). "
+        "Medians are the headline because a few extreme weeks can dominate a mean, "
+        "especially with fixed-lot sizing.\n"
     )
 
     lines.append("## Per-window results\n")

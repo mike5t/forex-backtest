@@ -84,7 +84,10 @@ def equity_metrics(
     else:
         span_days = len(equity) / bars_per_year(timeframe) * 365.25
     years = span_days / 365.25
-    if years > 0 and end > 0:
+    # Annualising a few days of returns extrapolates noise into meaningless
+    # percentages (a 4-day win becomes a millions-percent year). Only report it when
+    # the window covers at least five days; raw return is always reported.
+    if years > 5 / 365.25 and end > 0:
         annualized = (1.0 + total_return) ** (1.0 / years) - 1.0
     else:
         annualized = math.nan

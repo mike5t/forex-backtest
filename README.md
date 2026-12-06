@@ -78,7 +78,12 @@ what the data says. See `out/<PAIR>/summary.md` for the verdict on the last run.
 A backtest without costs is fiction, so `Costs` requires the spread and takes
 commission and slippage explicitly. The defaults (0.6 pips + 0.2 pips slippage +
 7 USD per lot round turn on GBPUSD) are plausible retail numbers, not the captain's
-exact account. Check `src/fbt/costs.py` for the precise mapping onto
+exact account. The proof run uses fixed-risk sizing (0.5% of equity to the stop) by
+default, because chained out-of-sample percentage returns only make sense when the
+position scales with equity; `--sizing fixed_lots --lots 0.1` tests a constant lot
+size instead. Orders the broker cannot margin are skipped, never silently shrunk, and
+a run stops at `ruin_fraction` (10% of starting cash) instead of measuring arithmetic
+on pennies. Check `src/fbt/costs.py` for the precise mapping onto
 `backtesting.py`'s broker and for the approximations that remain (spread charged once
 per trade, slippage on every fill, no swap or partial fills).
 

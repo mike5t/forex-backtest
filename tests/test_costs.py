@@ -66,10 +66,16 @@ def test_fixed_risk_requires_a_stop():
         costs.position_units(GBP, price=1.25, equity=10_000)
 
 
-def test_leverage_caps_position_size():
+def test_unaffordable_lot_size_is_skipped_not_shrunk():
+    # 100 lots need 12.5M of notional at 1.25, but 10k x 30 leverage only supports
+    # 240k units. The trade is skipped rather than silently turned into 2.4 lots.
     costs = Costs(lots=100.0, spread_pips=0.6, leverage=30)
-    units = costs.position_units(GBP, price=1.25, equity=10_000)
-    assert units == int(10_000 * 30 / 1.25)
+    assert costs.position_units(GBP, price=1.25, equity=10_000) == 0
+
+
+def test_affordable_lot_size_is_kept_exactly():
+    costs = Costs(lots=0.1, spread_pips=0.6, leverage=30)
+    assert costs.position_units(GBP, price=1.25, equity=10_000) == 10_000
 
 
 def test_backtest_kwargs_wire_the_broker():

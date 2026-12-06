@@ -12,6 +12,9 @@ Usage::
     python scripts/run_proof.py --start 2024-01-01 --end 2025-01-01 --out /tmp/try
 
 The data is read from the captain's raw directory by default and is never copied.
+
+Sizing defaults to 0.5% fixed risk so that the weekly out-of-sample returns compound
+meaningfully; pass ``--sizing fixed_lots --lots 0.1`` to test a constant lot size.
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ import argparse
 import sys
 import time
 from pathlib import Path
+
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -51,9 +56,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--spread-pips", type=float, default=None)
     parser.add_argument("--slippage-pips", type=float, default=0.2)
     parser.add_argument("--commission-per-lot", type=float, default=7.0)
+    parser.add_argument("--sizing", choices=["fixed_risk", "fixed_lots"],
+                        default="fixed_risk",
+                        help="fixed_risk (default) keeps chained percentage returns "
+                             "comparable; fixed_lots trades a constant lot size")
     parser.add_argument("--lots", type=float, default=0.10)
-    parser.add_argument("--risk-pct", type=float, default=None,
-                        help="use fixed-risk sizing at this fraction of equity")
+    parser.add_argument("--risk-pct", type=float, default=0.005,
+                        help="fraction of equity risked per trade for fixed_risk")
     parser.add_argument("--leverage", type=float, default=30.0)
     parser.add_argument("--quiet", action="store_true")
     return parser.parse_args()
@@ -74,9 +83,9 @@ def main() -> int:
             commission_per_lot=args.commission_per_lot,
             commission_currency="USD",
             leverage=args.leverage,
-            sizing="fixed_risk" if args.risk_pct is not None else "fixed_lots",
+            sizing=args.sizing,
             lots=args.lots,
-            risk_pct=args.risk_pct if args.risk_pct is not None else 0.005,
+            risk_pct=args.risk_pct,
         )
         config = WalkForwardConfig(
             pair=pair,
@@ -108,6 +117,12 @@ def main() -> int:
         agg = result.aggregate
         deg = result.degradation
 
+        if result.ruin:
+            print(
+                f"RUIN after {pd.Timestamp(result.ruin['val_end']):%Y-%m-%d}: "
+                f"equity {result.ruin['equity']:,.2f}",
+                flush=True,
+            )
         print(
             f"windows {len(result.windows)}  "
             f"OOS return {agg['return_pct']:+.2f}%  "

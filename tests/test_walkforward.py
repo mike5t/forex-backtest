@@ -61,7 +61,7 @@ def _config(**overrides) -> WalkForwardConfig:
         "pair": "GBPUSD",
         "timeframe": "M15",
         "train": "14D",
-        "validate": "4D",
+        "validate": "7D",
         "warmup": "2D",
         "min_train_bars": 200,
         "min_validate_bars": 100,
@@ -160,3 +160,40 @@ def test_frame_with_weekend_gaps_does_not_break_windows():
     daily, report = resample(frame, "D1", return_report=True)
     assert report.segments > 1
     assert (daily.index.day_of_week == 5).sum() == 0
+
+
+def test_ruin_stops_the_run_instead_of_measuring_pennies():
+    index = pd.date_range("2024-01-01", periods=60 * 96, freq="15min")
+    close = np.linspace(1.30, 1.00, len(index))  # a steady decline
+    frame = pd.DataFrame(
+        {
+            "Open": close,
+            "High": close + 0.0003,
+            "Low": close - 0.0003,
+            "Close": close,
+            "Volume": 0.0,
+        },
+        index=index,
+    )
+
+    class Hold(PineStrategy):
+        hold: int = 1
+        PARAM_RANGES: ClassVar[dict[str, list]] = {"hold": [1]}
+
+        def init(self) -> None:
+            pass
+
+        def next_bar(self) -> None:
+            if not self.position:
+                self.entry_long(sl=float(self.data.Close[-1]) * 0.5)
+
+    config = _config(
+        validate="7D",
+        costs=Costs(spread_pips=0.6, lots=1.0),
+        ruin_fraction=0.90,
+    )
+    result = run_walkforward(frame, Hold, config)
+    assert result.ruin is not None
+    assert result.ruin["equity"] <= 9_000
+    # The run stops at the ruin window rather than continuing on a dead account.
+    assert result.ruin["window"] == len(result.windows) - 1
