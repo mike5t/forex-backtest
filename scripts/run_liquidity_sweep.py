@@ -21,6 +21,12 @@ Two cost models, so the captain can see what the costs cost:
     not model one), ``slippage = 1`` tick (0.1 pip on both pairs), ``commission =
     0.01%`` of the filled order's value per side, and no leverage cap (Pine's
     ``margin_long = 0``), which stands in as 500:1.
+``risknorm``
+    A supplementary, scale-free account: realistic costs but 0.5% of current equity
+    risked to the stop, the harness's default sizing.  Pine's fixed 1 lot is a very
+    different position size on 1,000,000 USD (GBPUSD) than on 1,000,000 JPY (USDJPY),
+    so this mode is the one that compares the setup across pairs instead of comparing
+    account currencies.  It is a diagnostic, not Pine's script.
 
 Both run 1 lot on 1,000,000 initial capital, which is Pine's ``default_qty_value = 1``
 on a standard 100,000-unit contract and its ``initial_capital``, and both use
@@ -55,7 +61,7 @@ from fbt.walkforward import WalkForwardConfig, diagnostics_total, run_walkforwar
 
 PAIRS = ("GBPUSD", "USDJPY")
 TIMEFRAMES = ("M5", "M15", "H1")
-MODES = ("realistic", "pine")
+MODES = ("realistic", "pine", "risknorm")
 
 #: Pine's strategy() header, mapped as far as the harness can express it.
 NAN = float("nan")
@@ -90,6 +96,18 @@ def build_costs(mode: str, pair: str) -> Costs:
             commission_pct=0.01 / 100.0,  # strategy.commission.percent = 0.01
             leverage=500.0,  # Pine's margin_long = 0: effectively uncapped
             **common,
+        )
+    if mode == "risknorm":
+        return Costs(
+            spread_pips=spec.typical_spread_pips,
+            slippage_pips=0.2,
+            commission_per_lot=7.0,
+            commission_currency="USD",
+            leverage=30.0,
+            initial_cash=INITIAL_CASH,
+            sizing="fixed_risk",
+            risk_pct=0.005,
+            trade_on_close=True,
         )
     raise ValueError(f"unknown cost model {mode!r}; choose from {MODES}")
 
@@ -202,7 +220,7 @@ def run_one(
     return record
 
 
-def summarise(records: list[dict], out_root: Path) -> None:
+def summarise(records: list[dict], out_root: Path, stem: str = "study") -> None:
     """One row per run, plus the cost-vs-win comparison the brief asks for."""
     rows = []
     for record in records:
@@ -254,7 +272,7 @@ def summarise(records: list[dict], out_root: Path) -> None:
             }
         )
     table = pd.DataFrame(rows)
-    table.to_csv(out_root / "study_index.csv", index=False)
+    table.to_csv(out_root / f"{stem}_index.csv", index=False)
     numeric = table.select_dtypes(include=[np.number]).round(4)
     print(numeric.to_markdown(index=False))
 
@@ -282,6 +300,9 @@ def main() -> int:
     out_root = Path(args.out)
     out_root.mkdir(parents=True, exist_ok=True)
 
+    # One set of aggregate files per invocation, so two pairs can run side by side
+    # without overwriting each other's index.
+    stem = f"study_{'-'.join(pairs)}"
     records: list[dict] = []
     for timeframe in timeframes:
         for pair in pairs:
@@ -305,11 +326,11 @@ def main() -> int:
                     flush=True,
                 )
                 # Persist after every run so a long study survives an interruption.
-                (out_root / "study_records.json").write_text(
+                (out_root / f"{stem}_records.json").write_text(
                     json.dumps(records, indent=2, default=str) + "\n"
                 )
 
-    summarise(records, out_root)
+    summarise(records, out_root, stem)
     print(f"\nartefacts in {out_root}")
     return 0
 

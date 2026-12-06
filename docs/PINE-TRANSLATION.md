@@ -232,11 +232,13 @@ The Pine declaration maps onto `fbt.costs.Costs` and the runner config:
 | `initial_capital=10000` | `Costs(initial_cash=10000)` / `--cash` |
 | `currency=currency.USD` | account currency is the pair's quote currency (USD for GBPUSD, JPY for USDJPY) |
 | `commission_type=strategy.commission.cash_per_contract`, `commission_value=…` | `Costs(commission_per_lot=…)` (round turn) |
+| `commission_type=strategy.commission.percent`, `commission_value=0.01` | `Costs(commission_pct=0.0001)`: the fraction is charged per side on the filled order's value |
 | `slippage=…` | `Costs(slippage_pips=…)` |
 | `margin_long=…`, `margin_short=…` | `Costs(leverage=…)`; a single margin for both sides |
 | `default_qty_type=strategy.fixed`, `default_qty_value=1` | `Costs(sizing="fixed_lots", lots=1)` |
 | `default_qty_type=strategy.percent_of_equity` | approximate with `fixed_risk` + a stop; see below |
 | strategy spread | `Costs(spread_pips=…)` (Pine has no spread setting; the broker applies it) |
+| `process_orders_on_close=true` | `Costs(trade_on_close=True)`; without it fills happen on the next open |
 
 Fixed-risk sizing risks a fixed fraction of equity against the protective stop:
 
@@ -267,8 +269,11 @@ timestamps as recorded and says so in the report.
 ## 7. Execution semantics
 
 * **Market orders fill on the next bar's open**, matching Pine's default
-  `process_orders_on_close=false`. `self.entry_long()` called from `next_bar` does not
-  fill at the close you just saw.
+  `process_orders_on_close=false`. A script that declares
+  `process_orders_on_close=true` is reproduced with `Costs(trade_on_close=True)`, which
+  fills at the signal bar's close and still first evaluates the bracket on the next
+  bar. `self.entry_long()` called from `next_bar` does not fill at the close you just
+  saw unless that option is set.
 * **Stop and limit entries** are checked inside the following bars, with the usual
   backtesting.py gap handling.
 * **Brackets**: `sl`/`tp` are attached when the entry fills and become OCO orders.
@@ -303,9 +308,11 @@ Disclose these in the strategy module's docstring if the Pine script uses them:
    `exclusive_orders=True` and one position there is no difference.
 7. **OCA groups, `strategy.cancel` on a specific id, order ids.** Only "cancel all"
    and one-position-at-a-time behaviour are modelled.
-8. **`process_orders_on_close=true`, `calc_on_order_fills=true`,
-   `calc_on_every_tick=true`.** All three change when a fill is evaluated. The harness
-   always fills market orders on the next open and evaluates stops intrabar.
+8. **`calc_on_order_fills=true`, `calc_on_every_tick=true`.** Both change when a fill
+   is evaluated. `process_orders_on_close=true` *is* supported: set
+   `Costs(trade_on_close=True)` and market orders fill at the signal bar's close, the
+   same as Pine. Without that option the harness fills on the next bar's open (Pine's
+   default) and evaluates stops and targets intrabar.
 9. **`strategy.risk.*` rules** (max intraday loss, max position size, etc.) and
    **`strategy.percent_of_equity` sizing with no stop** (fixed-risk needs a stop).
 10. **Commission models other than a fixed round-turn per lot**, tiered/negative

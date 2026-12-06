@@ -60,6 +60,7 @@ Proof runs write to `out/<PAIR>/`:
     src/fbt/report.py        equity curve, tables, CSV/JSON/Markdown, verdict
     src/fbt/strategies/      one module per translated Pine script
     scripts/run_proof.py     end-to-end demonstration run
+    scripts/run_liquidity_sweep.py  the captain's own strategy, three timeframes, two cost models
     notebooks/               the captain's entry point
     docs/PINE-TRANSLATION.md how each Pine construct maps, and what does not
     docs/template_strategy.py starting point for a translation
@@ -73,6 +74,17 @@ recommendation and it is not tuned until it looks good. The proof run reports wh
 it survives out of sample on GBPUSD and USDJPY, including a negative answer if that is
 what the data says. It does not survive on either pair: see `docs/PROOF.md` for the
 numbers and `out/<PAIR>/summary.md` for the full report of the last run.
+
+## The captain's strategies
+
+`LiquiditySweepMssFvg` (`src/fbt/strategies/liquidity_sweep_mss_fvg.py`) is the
+translation of the captain's Liquidity Sweep / MSS / FVG script. The Pine source it was
+translated from is recorded in `strategies/pine/liquidity-sweep-mss-fvg.pine`, and
+`docs/LIQUIDITY-SWEEP.md` holds the walk-forward results for M5, M15 and H1 on GBPUSD
+and USDJPY under a realistic retail cost model and Pine's own, together with the setup
+funnel, the in-sample/out-of-sample degradation and everything the translation could
+not reproduce exactly. It does not survive out of sample on any of the eighteen runs;
+the per-trade analysis in that document is the useful part.
 
 ## Costs are part of the test
 
