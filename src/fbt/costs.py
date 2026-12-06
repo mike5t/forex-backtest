@@ -30,6 +30,22 @@ Known approximations, all on the conservative side
   translated strategy explicitly allows pyramiding.
 * The account currency is assumed to be the pair's quote currency.  P&L for USDJPY
   is therefore in JPY; percentage returns and all risk statistics are unaffected.
+
+Two options exist purely so that a Pine translation can be faithful rather than
+convenient:
+
+``commission_pct``
+    Pine's ``strategy.commission.percent`` charges a fraction of the order's *value at
+    the fill price* on every fill.  ``commission_per_lot`` cannot express that (it is
+    a fixed amount per lot), so ``commission_pct`` charges ``abs(size) * price * pct``
+    per side through :class:`PercentCommission`.  When set it replaces the per-lot
+    commission.
+``trade_on_close``
+    Pine's ``process_orders_on_close = true`` fills a market order at the close of the
+    bar that produced the signal.  ``backtesting.py``'s ``trade_on_close=True`` does
+    the same (fill at the signal bar's close, exit brackets first evaluated on the
+    next bar), so this is a real reproduction rather than an approximation.  It stays
+    off by default because Pine's own default is off.
 """
 
 from __future__ import annotations
@@ -64,6 +80,24 @@ class LotCommission:
         )
 
 
+class PercentCommission:
+    """Picklable commission callable for Pine's ``strategy.commission.percent``.
+
+    Charges ``per_side`` (a fraction, so 0.0001 is 0.01%) of the order's value at the
+    price the broker fills it, on every fill.  The broker passes the raw fill price,
+    which is what Pine uses too.
+    """
+
+    def __init__(self, per_side: float) -> None:
+        self.per_side = float(per_side)
+
+    def __call__(self, size: float, price: float) -> float:
+        return abs(size) * price * self.per_side
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"PercentCommission(per_side={self.per_side:g})"
+
+
 @dataclass(frozen=True)
 class Costs:
     """Spread, commission, slippage and the sizing rule for one run.
@@ -82,6 +116,12 @@ class Costs:
     commission_currency:
         Currency of ``commission_per_lot``.  Converted to the pair's quote currency
         at the reference price when they differ.
+    commission_pct:
+        Per-side commission as a fraction of the filled order's value (Pine's
+        ``strategy.commission.percent``).  Overrides ``commission_per_lot`` when set.
+    trade_on_close:
+        Fill market orders at the signal bar's close instead of the next bar's open
+        (Pine's ``process_orders_on_close = true``).
     leverage:
         Maximum leverage offered by the broker, used to cap position size.  If the
         requested size would need more margin than this, it is reduced instead of
@@ -109,12 +149,16 @@ class Costs:
     lots: float = 0.10
     risk_pct: float = 0.005
     initial_cash: float = 10_000.0
+    commission_pct: float | None = None
+    trade_on_close: bool = False
 
     def __post_init__(self) -> None:
         if self.spread_pips < 0 or self.slippage_pips < 0:
             raise ValueError("spread and slippage cannot be negative")
         if self.commission_per_lot < 0:
             raise ValueError("commission cannot be negative")
+        if self.commission_pct is not None and self.commission_pct < 0:
+            raise ValueError("commission_pct cannot be negative")
         if self.leverage <= 0:
             raise ValueError("leverage must be positive")
         if self.initial_cash <= 0:
@@ -167,6 +211,8 @@ class Costs:
         self, spec: PairSpec, reference_price: float
     ) -> Callable[[float, float], float]:
         """Picklable commission callable in quote currency."""
+        if self.commission_pct is not None:
+            return PercentCommission(self.commission_pct)
         return LotCommission(
             contract_size=spec.contract_size,
             per_side_per_lot=self.commission_per_side(spec, reference_price),
@@ -176,14 +222,15 @@ class Costs:
         """Keyword arguments for :class:`backtesting.Backtest`.
 
         ``trade_on_close=False`` matches Pine's default: a market order decided on a
-        bar's close is filled at the next bar's open.
+        bar's close is filled at the next bar's open.  Set ``Costs.trade_on_close``
+        to reproduce a Pine script that declares ``process_orders_on_close = true``.
         """
         return {
             "cash": self.initial_cash,
             "spread": self.spread_fraction(spec, reference_price),
             "commission": self.commission_fn(spec, reference_price),
             "margin": 1.0 / self.leverage,
-            "trade_on_close": False,
+            "trade_on_close": bool(self.trade_on_close),
             "exclusive_orders": True,
             "finalize_trades": True,
         }
@@ -239,7 +286,9 @@ class Costs:
             "slippage_pips": self.slippage_pips,
             "round_trip_cost_pips": round(self.round_trip_cost_pips, 4),
             "commission_per_lot_round_turn": self.commission_per_lot,
+            "commission_pct_per_side": self.commission_pct,
             "commission_currency": self.commission_currency,
+            "trade_on_close": self.trade_on_close,
             "leverage": self.leverage,
             "sizing": self.sizing,
             "lots": self.lots if self.sizing == "fixed_lots" else None,
@@ -249,4 +298,4 @@ class Costs:
         }
 
 
-__all__ = ["Costs", "LotCommission", "Sizing"]
+__all__ = ["Costs", "LotCommission", "PercentCommission", "Sizing"]

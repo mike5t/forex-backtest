@@ -29,7 +29,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from .walkforward import WalkForwardResult
+from .walkforward import WalkForwardResult, diagnostics_total
 
 
 def verdict(result: WalkForwardResult) -> dict[str, Any]:
@@ -270,6 +270,18 @@ def render_markdown(result: WalkForwardResult, *, title: str) -> str:
     ]
     lines.extend(f"| {name} | {value} |" for name, value in aggregate_rows)
     lines.append("")
+
+    diagnostics = diagnostics_total(windows)
+    if diagnostics:
+        lines.append("## Setup funnel (out-of-sample, summed over every window)\n")
+        lines.append(
+            "Counters the strategy exposes through ``diagnostics()``. They describe how "
+            "setups died, not just how the survivors traded.\n"
+        )
+        lines.append("| counter | count |\n|---|---|")
+        for name, value in diagnostics.items():
+            lines.append(f"| {name.replace('_', ' ')} | {_fmt(value)} |")
+        lines.append("")
 
     lines.append("## In-sample vs out-of-sample (overfitting check)\n")
     lines.append("| statistic | in-sample | out-of-sample | difference |\n|---|---|---|---|")

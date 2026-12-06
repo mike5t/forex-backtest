@@ -196,6 +196,9 @@ class WindowResult:
     start_cash: float = 0.0
     end_cash: float = 0.0
     error: str | None = None
+    #: Numeric counters the strategy exposed through ``diagnostics()`` for this
+    #: window's out-of-sample run (setup funnel, skip reasons, and so on).
+    diagnostics: dict[str, float] = field(default_factory=dict)
 
     def row(self) -> dict[str, Any]:
         row = self.window.as_dict()
@@ -227,6 +230,38 @@ class WindowResult:
             }
         )
         return row
+
+
+def diagnostics_total(windows: list[WindowResult]) -> dict[str, float]:
+    """Sum each strategy diagnostic across the usable windows.
+
+    Strategies may expose ``diagnostics()`` returning a flat dict of numbers (for
+    example how many setups expired before an entry).  Summing over the stitched
+    out-of-sample windows gives the run-level funnel the report prints.
+    """
+    totals: dict[str, float] = {}
+    for window in windows:
+        for key, value in (window.diagnostics or {}).items():
+            totals[key] = totals.get(key, 0.0) + float(value)
+    return dict(sorted(totals.items()))
+
+
+def _strategy_diagnostics(result) -> dict[str, float]:
+    """Collect a strategy's numeric diagnostics from a ``Backtest.run`` result."""
+    strategy = getattr(result, "_strategy", None)
+    collector = getattr(strategy, "diagnostics", None)
+    if collector is None:
+        return {}
+    try:
+        raw = collector() if callable(collector) else collector
+        return {
+            str(key): float(value)
+            for key, value in dict(raw).items()
+            if isinstance(value, (int, float, np.number))
+            and not isinstance(value, bool)
+        }
+    except Exception:  # noqa: BLE001 - diagnostics must never break a backtest
+        return {}
 
 
 @dataclass
@@ -263,6 +298,7 @@ class WalkForwardResult:
             "ruin": self.ruin,
             "aggregate": self.aggregate,
             "degradation": self.degradation,
+            "diagnostics": diagnostics_total(self.windows),
             "elapsed_seconds": round(self.elapsed_seconds, 2),
         }
 
@@ -412,6 +448,7 @@ def run_walkforward(
                     trades=oos_trades,
                     start_cash=cash,
                     end_cash=float(oos_equity.iloc[-1]),
+                    diagnostics=_strategy_diagnostics(val),
                 )
             )
             cash = float(oos_equity.iloc[-1])
@@ -489,5 +526,6 @@ __all__ = [
     "Window",
     "WindowResult",
     "build_windows",
+    "diagnostics_total",
     "run_walkforward",
 ]

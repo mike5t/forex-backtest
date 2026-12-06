@@ -5,5 +5,6 @@ A translation starts from ``docs/template_strategy.py``.  Each module exposes on
 """
 
 from .ema_atr import EmaAtrCross
+from .liquidity_sweep_mss_fvg import LiquiditySweepMssFvg
 
-__all__ = ["EmaAtrCross"]
+__all__ = ["EmaAtrCross", "LiquiditySweepMssFvg"]

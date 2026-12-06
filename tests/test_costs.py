@@ -93,3 +93,36 @@ def test_invalid_costs_are_rejected():
         Costs(spread_pips=-1)
     with pytest.raises(ValueError):
         Costs(spread_pips=0.6, sizing="fixed_risk", risk_pct=1.5)
+
+
+def test_percent_commission_matches_pine_commission_percent():
+    # Pine: commission_type = strategy.commission.percent, commission_value = 0.01
+    # means 0.01% of the filled order's value on every fill.
+    costs = Costs(spread_pips=0.6, commission_pct=0.0001)
+    fn = costs.commission_fn(GBP, 1.25)
+    assert fn(100_000, 1.25) == pytest.approx(12.5)
+    assert fn(-50_000, 1.30) == pytest.approx(6.5)
+
+
+def test_percent_commission_overrides_the_per_lot_commission():
+    costs = Costs(spread_pips=0.6, commission_per_lot=7.0, commission_pct=0.0001)
+    fn = costs.commission_fn(GBP, 1.25)
+    assert fn(100_000, 1.25) == pytest.approx(12.5)  # not 3.5
+
+
+def test_percent_commission_callable_survives_pickling():
+    costs = Costs(spread_pips=0.6, commission_pct=0.0001)
+    fn = costs.commission_fn(GBP, 1.25)
+    restored = pickle.loads(pickle.dumps(fn))
+    assert restored(100_000, 1.25) == pytest.approx(fn(100_000, 1.25))
+
+
+def test_trade_on_close_is_wired_to_the_broker():
+    costs = Costs(spread_pips=0.6, trade_on_close=True)
+    assert costs.backtest_kwargs(GBP, 1.25)["trade_on_close"] is True
+    assert costs.describe(GBP)["trade_on_close"] is True
+
+
+def test_negative_percent_commission_is_rejected():
+    with pytest.raises(ValueError):
+        Costs(spread_pips=0.6, commission_pct=-0.0001)
