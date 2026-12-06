@@ -1,0 +1,264 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/ MPL-2.0
+//@version=6
+strategy(
+     "Liquidity Sweep MSS FVG Strategy",
+     overlay = true,
+     initial_capital = 1000000,
+     default_qty_type = strategy.fixed,
+     default_qty_value = 1,
+     pyramiding = 0,
+     commission_type = strategy.commission.percent,
+     commission_value = 0.01,
+     slippage = 1,
+     process_orders_on_close = true,
+     max_boxes_count = 500,
+     max_lines_count = 500,
+     max_labels_count = 500
+ )
+
+// --- Inputs ---
+int    pivotLengthInput      = input.int(3, "Swing pivot strength", minval = 1, maxval = 20, tooltip = "Bars on each side used to confirm swing highs and lows that act as liquidity references.")
+int    structureLengthInput  = input.int(5, "Structure break lookback", minval = 2, maxval = 30, tooltip = "After a sweep, require a close beyond the prior bars' high or low to confirm a structure shift.")
+int    maxWaitBarsInput      = input.int(30, "Setup timeout (bars)", minval = 3, maxval = 200, tooltip = "Cancel a setup if the sweep-to-entry sequence takes longer than this many bars.")
+float  rewardRiskInput       = input.float(2.0, "Take Profit (R multiple)", minval = 0.25, maxval = 10.0, step = 0.25, tooltip = "Profit target as a multiple of the stop distance measured from the signal bar close.")
+string tradeDirectionInput   = input.string("Both", "Trade direction", options = ["Both", "Long only", "Short only"], tooltip = "Choose whether the strategy may enter Buy trades, Sell trades, or both.")
+int    maxTradeOverlaysInput = input.int(3, "Recent trade measurements", minval = 1, maxval = 16, group = "Strategy", tooltip = "Number of recent green/red TP & SL measurement boxes to keep on the chart.")
+float  cashPerPointInput     = input.float(1.0, "Cash per 1.0 price move per unit", minval = 0.000001, step = 0.1, group = "Strategy", tooltip = "Multiplier for estimated cash risk/reward labels if the symbol point value is unavailable.")
+
+bool   showSwingLevelsInput  = input.bool(true, "Show latest swing levels", group = "Style", tooltip = "Display the latest confirmed swing high and low used as liquidity references.")
+bool   showStepLabelsInput   = input.bool(true, "Show Sweep / MSS / FVG labels", group = "Style", tooltip = "Label each step of the setup on the chart so you can follow how a trade forms.")
+bool   showDashboardInput    = input.bool(true, "Show live trade dashboard", group = "Style", tooltip = "Show a status box in the top-right corner with current setup stage and Entry/TP/SL prices.")
+bool   showSignalTableInput  = input.bool(true, "Show signal history table", group = "Style", tooltip = "Show a table in the bottom-right corner logging recent BUY/SELL signals with their timestamps and Win/Loss results.")
+int    maxSignalRowsInput    = input.int(5, "Signal table rows", minval = 1, maxval = 20, group = "Style", tooltip = "How many recent BUY/SELL signals to keep in the signal table.")
+color  bullColorInput        = input.color(#089981, "Buy / Long color", group = "Style")
+color  bearColorInput        = input.color(#f23645, "Sell / Short color", group = "Style")
+
+// --- Confirmed swing levels ---
+float pivotHigh = ta.pivothigh(high, pivotLengthInput, pivotLengthInput)
+float pivotLow  = ta.pivotlow(low, pivotLengthInput, pivotLengthInput)
+var float latestSwingHigh = na
+var float latestSwingLow  = na
+
+if barstate.isconfirmed
+    if not na(pivotHigh)
+        latestSwingHigh := pivotHigh
+    if not na(pivotLow)
+        latestSwingLow := pivotLow
+
+// --- Setup state: 0 idle, 1 swept, 2 structure shift, 3 waiting for FVG retest ---
+var int   shortState     = 0
+var int   longState      = 0
+var int   shortSweepBar  = na
+var int   longSweepBar   = na
+var int   shortZoneBar   = na
+var int   longZoneBar    = na
+var float shortSweepHigh = na
+var float longSweepLow   = na
+var float shortZoneLow   = na
+var float shortZoneHigh  = na
+var float longZoneLow    = na
+var float longZoneHigh   = na
+
+bool  shortSignal     = false
+bool  longSignal      = false
+float shortSignalStop = na
+float longSignalStop  = na
+
+bool  bearishFvg          = high < low[2] and close < open
+bool  bullishFvg          = low > high[2] and close > open
+float recentStructureLow  = ta.lowest(low[1], structureLengthInput)
+float recentStructureHigh = ta.highest(high[1], structureLengthInput)
+
+// Flags for step-by-step chart labels
+bool didBearishSweep = false
+bool didBullishSweep = false
+bool didBearishMss   = false
+bool didBullishMss   = false
+bool didBearishFvg   = false
+bool didBullishFvg   = false
+
+if barstate.isconfirmed
+    // Expire or invalidate existing setups.
+    if shortState != 0 and (bar_index - shortSweepBar > maxWaitBarsInput or high > shortSweepHigh)
+        shortState     := 0
+        shortSweepBar  := na
+        shortZoneBar   := na
+        shortSweepHigh := na
+        shortZoneLow   := na
+        shortZoneHigh  := na
+    if longState != 0 and (bar_index - longSweepBar > maxWaitBarsInput or low < longSweepLow)
+        longState    := 0
+        longSweepBar := na
+        longZoneBar  := na
+        longSweepLow := na
+        longZoneLow  := na
+        longZoneHigh := na
+
+    // 1. Start on a liquidity sweep of the latest confirmed swing level that closes back inside.
+    bool bearishSweep = not na(latestSwingHigh) and high > latestSwingHigh and close < latestSwingHigh
+    bool bullishSweep = not na(latestSwingLow) and low < latestSwingLow and close > latestSwingLow
+    if shortState == 0 and bearishSweep and tradeDirectionInput != "Long only"
+        shortState      := 1
+        shortSweepBar   := bar_index
+        shortSweepHigh  := high
+        didBearishSweep := true
+    if longState == 0 and bullishSweep and tradeDirectionInput != "Short only"
+        longState       := 1
+        longSweepBar    := bar_index
+        longSweepLow    := low
+        didBullishSweep := true
+
+    // 2. Confirm a Market Structure Shift (MSS) after the sweep and cancel any opposing setup.
+    if shortState == 1 and bar_index > shortSweepBar and close < recentStructureLow
+        shortState    := 2
+        didBearishMss := true
+        longState     := 0
+        longSweepBar  := na
+        longZoneBar   := na
+        longSweepLow  := na
+        longZoneLow   := na
+        longZoneHigh  := na
+    if longState == 1 and bar_index > longSweepBar and close > recentStructureHigh
+        longState     := 2
+        didBullishMss := true
+        shortState     := 0
+        shortSweepBar  := na
+        shortZoneBar   := na
+        shortSweepHigh := na
+        shortZoneLow   := na
+        shortZoneHigh  := na
+
+    // 3. Capture the first same-direction Fair Value Gap (FVG) after the structure shift and cancel any opposing setup.
+    if shortState == 2 and bar_index - shortSweepBar <= maxWaitBarsInput and bearishFvg
+        shortState    := 3
+        shortZoneBar  := bar_index
+        shortZoneLow  := high
+        shortZoneHigh := low[2]
+        didBearishFvg := true
+        longState     := 0
+        longSweepBar  := na
+        longZoneBar   := na
+        longSweepLow  := na
+        longZoneLow   := na
+        longZoneHigh  := na
+    if longState == 2 and bar_index - longSweepBar <= maxWaitBarsInput and bullishFvg
+        longState      := 3
+        longZoneBar    := bar_index
+        longZoneLow    := high[2]
+        longZoneHigh   := low
+        didBullishFvg  := true
+        shortState     := 0
+        shortSweepBar  := na
+        shortZoneBar   := na
+        shortSweepHigh := na
+        shortZoneLow   := na
+        shortZoneHigh  := na
+
+    // 4. Signal when a later bar retests the FVG and closes back out in the setup direction.
+    bool bearishRetest = shortState == 3 and bar_index > shortZoneBar and high >= shortZoneLow and low <= shortZoneHigh and close < shortZoneLow and close < open
+    bool bullishRetest = longState == 3 and bar_index > longZoneBar and low <= longZoneHigh and high >= longZoneLow and close > longZoneHigh and close > open
+    if bearishRetest
+        shortSignal     := true
+        shortSignalStop := shortSweepHigh
+        shortState      := 0
+        shortSweepBar   := na
+        shortZoneBar    := na
+        shortSweepHigh  := na
+        shortZoneLow    := na
+        shortZoneHigh   := na
+    if bullishRetest
+        longSignal     := true
+        longSignalStop := longSweepLow
+        longState      := 0
+        longSweepBar   := na
+        longZoneBar    := na
+        longSweepLow   := na
+        longZoneLow    := na
+        longZoneHigh   := na
+
+// --- Step-by-step educational labels ---
+if showStepLabelsInput
+    if didBearishSweep
+        label.new(bar_index, high, "SWEEP HIGH", style = label.style_label_down, color = color.new(bearColorInput, 25), textcolor = color.white, size = size.tiny)
+    if didBullishSweep
+        label.new(bar_index, low, "SWEEP LOW", style = label.style_label_up, color = color.new(bullColorInput, 25), textcolor = color.white, size = size.tiny)
+    if didBearishMss
+        label.new(bar_index, high, "MSS (Bearish)", style = label.style_label_down, color = color.new(#ff9800, 15), textcolor = color.white, size = size.tiny)
+    if didBullishMss
+        label.new(bar_index, low, "MSS (Bullish)", style = label.style_label_up, color = color.new(#ff9800, 15), textcolor = color.white, size = size.tiny)
+    if didBearishFvg
+        label.new(bar_index, shortZoneHigh, "SELL FVG ZONE", style = label.style_label_down, color = color.new(bearColorInput, 10), textcolor = color.white, size = size.tiny)
+    if didBullishFvg
+        label.new(bar_index, longZoneLow, "BUY FVG ZONE", style = label.style_label_up, color = color.new(bullColorInput, 10), textcolor = color.white, size = size.tiny)
+
+// --- Signal history storage ---
+type SignalRecord
+    string timeText
+    string side
+    float  entryPrice
+    float  tpPrice
+    float  slPrice
+    string result
+
+var array<SignalRecord> signalLog = array.new<SignalRecord>()
+var int lastClosedTradeCount = 0
+
+// --- Update Win/Loss/BE reliably whenever a trade closes (including same-bar closes) ---
+bool tradeJustClosed = strategy.closedtrades > lastClosedTradeCount
+
+if tradeJustClosed
+    lastClosedTradeCount := strategy.closedtrades
+    if array.size(signalLog) > 0
+        SignalRecord latestRec = array.get(signalLog, 0)
+        if latestRec.result == "OPEN"
+            float lastProfit = strategy.closedtrades.profit(strategy.closedtrades - 1)
+            latestRec.result := lastProfit > 0 ? "WIN" : lastProfit < 0 ? "LOSS" : "BE"
+
+// --- Entries and bracket exits ---
+var float  activeEntry  = na
+var float  activeStop   = na
+var float  activeTarget = na
+var string activeSide   = "NONE"
+
+bool flatAndUnambiguous = strategy.position_size == 0 and not (shortSignal and longSignal)
+bool shortEntry = shortSignal and flatAndUnambiguous and tradeDirectionInput != "Long only" and not na(shortSignalStop) and shortSignalStop > close
+bool longEntry  = longSignal and flatAndUnambiguous and tradeDirectionInput != "Short only" and not na(longSignalStop) and longSignalStop < close
+
+string jhbTime = str.format_time(time, "MM-dd HH:mm", "Africa/Johannesburg")
+
+if shortEntry
+    float shortRisk   = shortSignalStop - close
+    float shortTarget = close - shortRisk * rewardRiskInput
+    activeEntry  := close
+    activeStop   := shortSignalStop
+    activeTarget := shortTarget
+    activeSide   := "SELL"
+    strategy.entry("Sell", strategy.short)
+    strategy.exit("Sell Exit", from_entry = "Sell", stop = activeStop, limit = activeTarget)
+    array.unshift(signalLog, SignalRecord.new(jhbTime, "SELL", activeEntry, activeTarget, activeStop, "OPEN"))
+    if array.size(signalLog) > maxSignalRowsInput
+        array.pop(signalLog)
+    alert("SELL signal | " + syminfo.ticker + " | " + jhbTime + " SAST | Entry: " + str.tostring(activeEntry, format.mintick) + " | SL: " + str.tostring(activeStop, format.mintick) + " | TP: " + str.tostring(activeTarget, format.mintick), alert.freq_once_per_bar_close)
+
+if longEntry
+    float longRisk   = close - longSignalStop
+    float longTarget = close + longRisk * rewardRiskInput
+    activeEntry  := close
+    activeStop   := longSignalStop
+    activeTarget := longTarget
+    activeSide   := "BUY"
+    strategy.entry("Buy", strategy.long)
+    strategy.exit("Buy Exit", from_entry = "Buy", stop = activeStop, limit = activeTarget)
+    array.unshift(signalLog, SignalRecord.new(jhbTime, "BUY", activeEntry, activeTarget, activeStop, "OPEN"))
+    if array.size(signalLog) > maxSignalRowsInput
+        array.pop(signalLog)
+    alert("BUY signal | " + syminfo.ticker + " | " + jhbTime + " SAST | Entry: " + str.tostring(activeEntry, format.mintick) + " | SL: " + str.tostring(activeStop, format.mintick) + " | TP: " + str.tostring(activeTarget, format.mintick), alert.freq_once_per_bar_close)
+
+// NOTE (firstmate): the source above ends after the long-entry block. The remaining
+// sections of the captain's script are display-only and were not transcribed:
+// plotshape BUY/SELL markers, the TP/SL measurement boxes, the swing/FVG plots and fills,
+// the live dashboard table (position.top_right) and the signal-history table
+// (position.bottom_right, Africa/Johannesburg timestamps). None of them affect trades.
+// Also not transcribed: the strategy() header values are as given above
+// (initial_capital 1000000, fixed qty 1, pyramiding 0, commission 0.01 percent,
+// slippage 1, process_orders_on_close true), which do affect sizing and fills.
