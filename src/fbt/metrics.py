@@ -10,7 +10,6 @@ achieved on the next unseen block.
 from __future__ import annotations
 
 import math
-from typing import Mapping
 
 import numpy as np
 import pandas as pd
@@ -142,7 +141,7 @@ def trade_metrics(trades: pd.DataFrame) -> dict[str, float]:
     else:
         profit_factor = math.nan
     return {
-        "trades": int(len(trades)),
+        "trades": len(trades),
         "win_rate_pct": float((pnl > 0).mean() * 100.0),
         "profit_factor": profit_factor,
         "avg_trade_pct": float(trades["ReturnPct"].astype(float).mean() * 100.0)
@@ -162,7 +161,7 @@ def window_metrics(
     """Equity and trade statistics for one window, merged into one dict."""
     metrics = equity_metrics(equity, timeframe=timeframe, initial_cash=initial_cash)
     metrics.update({k: v for k, v in trade_metrics(trades).items() if k != "trades"})
-    metrics["trades"] = int(len(trades)) if trades is not None else 0
+    metrics["trades"] = len(trades) if trades is not None else 0
     return metrics
 
 
@@ -233,7 +232,7 @@ def degradation(windows: pd.DataFrame) -> dict[str, float | None]:
     efficiency = oos_mean / is_mean if is_mean > 0 else None
 
     return {
-        "windows_compared": int(len(usable)),
+        "windows_compared": len(usable),
         "is_annualized_return_pct_mean": is_mean,
         "oos_annualized_return_pct_mean": oos_mean,
         "annualized_return_degradation_pp": is_mean - oos_mean,

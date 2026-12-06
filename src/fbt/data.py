@@ -18,9 +18,8 @@ Bars are labelled by their **open** time, the same convention TradingView/Pine u
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -491,9 +490,9 @@ def timeframe_delta(timeframe: str) -> pd.Timedelta:
 
 __all__ = [
     "DEFAULT_RAW_DIR",
-    "TIMEFRAMES",
     "OHLC",
     "PAIRS",
+    "TIMEFRAMES",
     "PairSpec",
     "ResampleReport",
     "Session",

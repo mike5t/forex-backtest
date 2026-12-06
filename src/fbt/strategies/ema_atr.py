@@ -32,6 +32,8 @@ proof run is expected to report whatever it reports, including a negative result
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import numpy as np
 
 from .. import indicators as ta
@@ -52,7 +54,7 @@ class EmaAtrCross(PineStrategy):
 
     #: Declared ranges the walk-forward optimiser may search.  Keep them small; the
     #: point of walk-forward is honest out-of-sample testing, not a parameter safari.
-    PARAM_RANGES = {
+    PARAM_RANGES: ClassVar[dict[str, list]] = {
         "fast": [8, 12, 16, 20, 26],
         "slow": [40, 50, 65, 80, 100],
         "atr_mult": [1.5, 2.0, 2.5, 3.0],

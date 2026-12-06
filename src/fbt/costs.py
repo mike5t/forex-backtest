@@ -34,8 +34,9 @@ Known approximations, all on the conservative side
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Callable, Literal
+from typing import Literal
 
 from .data import PairSpec, pair_spec
 
@@ -130,14 +131,14 @@ class Costs:
         *,
         spread_pips: float | None = None,
         **kwargs,
-    ) -> "Costs":
+    ) -> Costs:
         """Costs using the pair's typical spread unless one is given."""
         spec = pair_spec(pair)
         if spread_pips is None:
             spread_pips = spec.typical_spread_pips
         return cls(spread_pips=spread_pips, **kwargs)
 
-    def with_(self, **changes) -> "Costs":
+    def with_(self, **changes) -> Costs:
         return replace(self, **changes)
 
     @property

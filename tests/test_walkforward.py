@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import itertools
+from typing import ClassVar
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -16,7 +19,7 @@ class TinyCross(PineStrategy):
 
     fast = 5
     slow = 20
-    PARAM_RANGES = {"fast": [3, 5], "slow": [10, 20]}
+    PARAM_RANGES: ClassVar[dict[str, list]] = {"fast": [3, 5], "slow": [10, 20]}
     OPTIMIZE_METRIC = "Sharpe Ratio"
 
     def init(self) -> None:
@@ -54,17 +57,17 @@ def _frame(days: int = 70) -> pd.DataFrame:
 
 
 def _config(**overrides) -> WalkForwardConfig:
-    defaults = dict(
-        pair="GBPUSD",
-        timeframe="M15",
-        train="14D",
-        validate="4D",
-        warmup="2D",
-        min_train_bars=200,
-        min_validate_bars=100,
-        costs=Costs(spread_pips=0.6, lots=0.1),
-        progress=False,
-    )
+    defaults = {
+        "pair": "GBPUSD",
+        "timeframe": "M15",
+        "train": "14D",
+        "validate": "4D",
+        "warmup": "2D",
+        "min_train_bars": 200,
+        "min_validate_bars": 100,
+        "costs": Costs(spread_pips=0.6, lots=0.1),
+        "progress": False,
+    }
     defaults.update(overrides)
     return WalkForwardConfig(**defaults)
 
@@ -76,8 +79,10 @@ def test_build_windows_geometry():
         _config(train="14D", validate="7D", min_train_bars=5, min_validate_bars=3),
     )
     assert len(windows) > 4
-    for first, second in zip(windows, windows[1:]):
-        assert first.val_end == second.val_start or first.val_start + pd.Timedelta("7D") <= second.val_start
+    for first, second in itertools.pairwise(windows):
+        contiguous = first.val_end == second.val_start
+        stepped = first.val_start + pd.Timedelta("7D") <= second.val_start
+        assert contiguous or stepped
         assert first.train_end == first.val_start
     assert all(w.train_bars == 14 for w in windows[:-1])
     assert windows[-1].partial

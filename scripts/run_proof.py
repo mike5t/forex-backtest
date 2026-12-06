@@ -33,6 +33,10 @@ from fbt.walkforward import WalkForwardConfig, run_walkforward  # noqa: E402
 PROOF_PAIRS = ("GBPUSD", "USDJPY")
 
 
+def _round_or_none(value, digits: int):
+    return None if value is None else round(value, digits)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pair", default="both", help="GBPUSD, USDJPY or 'both'")
@@ -117,7 +121,7 @@ def main() -> int:
             "degradation: "
             f"IS ann. mean {deg['is_annualized_return_pct_mean']:+.1f}% -> "
             f"OOS {deg['oos_annualized_return_pct_mean']:+.1f}%  "
-            f"efficiency {deg['return_efficiency'] if deg['return_efficiency'] is None else round(deg['return_efficiency'], 2)}  "
+            f"efficiency {_round_or_none(deg['return_efficiency'], 2)}  "
             f"OOS profitable windows {deg['oos_positive_window_share_pct']:.0f}%",
             flush=True,
         )

@@ -21,8 +21,9 @@ from __future__ import annotations
 import sys
 import time
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -125,11 +126,10 @@ def build_windows(index: pd.DatetimeIndex, config: WalkForwardConfig) -> list[Wi
         return []
     start = index[0].floor("D")
     end = index[-1]
-    train, validate, step, warmup = (
+    train, validate, step = (
         config.train_delta,
         config.validate_delta,
         config.step_delta,
-        config.warmup_delta,
     )
 
     windows: list[Window] = []
@@ -141,10 +141,7 @@ def build_windows(index: pd.DatetimeIndex, config: WalkForwardConfig) -> list[Wi
         val_end = min(val_start + validate, end)
         if val_start >= end:
             break
-        # Warmup bars are taken from before the measured block.
-        train_lo = max(start, train_start - warmup)
         hi = index.searchsorted(val_end, side="right")
-        train_lo_i = index.searchsorted(train_lo, side="left")
         train_i = index.searchsorted(train_start, side="left")
         train_hi_i = index.searchsorted(train_end, side="left")
         val_i = train_hi_i
@@ -323,7 +320,6 @@ def run_walkforward(
     results: list[WindowResult] = []
     skipped: list[dict[str, Any]] = []
     cash = float(costs.initial_cash)
-    last_equity_time: pd.Timestamp | None = None
 
     for window in windows:
         if config.progress and (window.index % 25 == 0 or window.index == len(windows) - 1):
@@ -408,8 +404,7 @@ def run_walkforward(
                 )
             )
             cash = float(oos_equity.iloc[-1])
-            last_equity_time = oos_equity.index[-1]
-        except Exception as exc:  # keep going; one bad window must not kill the run
+        except Exception as exc:  # noqa: BLE001 - one bad window must not kill the run
             skipped.append({"window": window.as_dict(), "error": f"{type(exc).__name__}: {exc}"})
             results.append(WindowResult(window=window, error=f"{type(exc).__name__}: {exc}"))
 

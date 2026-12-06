@@ -9,7 +9,6 @@ import pytest
 from fbt.costs import Costs, LotCommission
 from fbt.data import pair_spec
 
-
 GBP = pair_spec("GBPUSD")
 JPY = pair_spec("USDJPY")
 

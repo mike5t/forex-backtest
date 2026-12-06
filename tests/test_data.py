@@ -7,7 +7,6 @@ period, and no bar may mix the two sides of a weekend.  Those are what a naive
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 import pytest
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import pandas as pd
-import pytest
 
 from fbt.costs import Costs
 from fbt.data import pair_spec
@@ -142,7 +141,7 @@ def test_verdict_fails_a_losing_strategy():
     result = _result(oos_return=-3.0, efficiency_is=10.0)
     call = verdict(result)
     assert call["survives"] is False
-    assert "does NOT survive" in call["statement"].lower() or "Does NOT survive" in call["statement"]
+    assert "does not survive" in call["statement"].lower()
 
 
 def test_verdict_fails_pure_overfit():

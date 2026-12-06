@@ -35,8 +35,9 @@ expressed in lots here, because that is what the captain trades.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, ClassVar, Sequence
+import sys
+from collections.abc import Sequence
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -44,8 +45,6 @@ from backtesting import Strategy as _BtStrategy
 
 from . import indicators as ta
 from .costs import Costs
-import sys
-
 from .data import PairSpec, Session, pair_spec
 
 
@@ -94,7 +93,7 @@ class PineStrategy(_BtStrategy):
         costs: Costs | None = None,
         timeframe: str | None = None,
         trading_start: pd.Timestamp | str | None = None,
-    ) -> type["PineStrategy"]:
+    ) -> type[PineStrategy]:
         """Return a subclass carrying this run's pair/costs without mutating ``cls``.
 
         Optimisation mutates class-level parameters in ``backtesting.py``, so each
@@ -290,7 +289,7 @@ class PineStrategy(_BtStrategy):
     ):
         """Pine's ``strategy.exit`` for longs: set/replace the protective orders."""
         if not self.position or not self.position.is_long:
-            return None
+            return
         for trade in list(self.trades):
             if not trade.is_long:
                 continue
@@ -313,7 +312,7 @@ class PineStrategy(_BtStrategy):
     ):
         """Pine's ``strategy.exit`` for shorts."""
         if not self.position or self.position.is_long:
-            return None
+            return
         for trade in list(self.trades):
             if trade.is_long:
                 continue
@@ -333,15 +332,15 @@ class PineStrategy(_BtStrategy):
     def close_position(self, qty_percent: float = 100.0):
         """Pine's ``strategy.close``/``strategy.close_all``."""
         if not self.position:
-            return None
+            return
         if qty_percent >= 100:
             self.position.close()
             self._trail_pips = None
             self._pending_trail = None
-            return None
+            return
         for trade in list(self.trades):
             trade.close(portion=qty_percent / 100.0)
-        return None
+        return
 
     def cancel_all(self) -> None:
         """Pine's ``strategy.cancel_all``: drop every unfilled order."""

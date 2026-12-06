@@ -30,7 +30,7 @@ full bars. Bars are labelled by open time, like TradingView.
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+.venv/bin/pip install -e ".[dev]"      # add .[notebook] for Jupyter
 .venv/bin/pytest                          # unit tests, no data needed
 .venv/bin/python scripts/run_proof.py     # both pairs, full history, writes out/
 ```

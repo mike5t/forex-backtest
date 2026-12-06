@@ -48,7 +48,9 @@ def test_entry_with_stop_creates_a_bracketed_trade():
                 self.entry_long(sl=price - 0.002, tp=price + 0.02)
 
     frame = _frame()
-    cls = OneTrade.configure(pair="GBPUSD", costs=Costs(spread_pips=0.6, lots=0.1), timeframe="M15")
+    cls = OneTrade.configure(
+        pair="GBPUSD", costs=Costs(spread_pips=0.6, lots=0.1), timeframe="M15"
+    )
     result = _run(cls, frame)
     trades = result["_trades"]
     assert len(trades) == 1
@@ -170,7 +172,9 @@ def test_indicator_helpers_use_pine_formulas():
             if np.isnan(self.fast[-1]) or np.isnan(self.slow[-1]):
                 return
 
-    cls = Indicators.configure(pair="GBPUSD", costs=Costs(spread_pips=0.6, lots=0.1), timeframe="M15")
+    cls = Indicators.configure(
+        pair="GBPUSD", costs=Costs(spread_pips=0.6, lots=0.1), timeframe="M15"
+    )
     frame = _frame()
     result = _run(cls, frame)
     strategy = result._strategy
