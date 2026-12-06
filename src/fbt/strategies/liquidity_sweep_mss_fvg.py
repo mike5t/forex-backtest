@@ -63,10 +63,12 @@ Still different, with the direction of the bias:
   ``initial_capital = 1_000_000`` is 1,000,000 USD on GBPUSD and 1,000,000 JPY on
   USDJPY.  The harness reads ``initial_cash`` the same way.
 
-Parameters are the Pine inputs with the Pine defaults; ``PARAM_RANGES`` deliberately
-contains only those as-written values, so the walk-forward optimiser has nothing to
-fit and the in-sample/out-of-sample gap measures period-to-period stability rather
-than overfitting.
+Parameters are the Pine inputs with the Pine defaults.  ``PARAM_RANGES`` declares the
+four-input grid a walk-forward optimiser may search, and ``PINE_DEFAULTS`` records the
+values the script was written with.  :class:`LiquiditySweepMssFvgFixed` pins the grid
+to those defaults, which is the fixed-input baseline: with one value per input there
+is nothing to fit and the in-sample/out-of-sample gap measures period-to-period
+stability rather than overfitting.
 """
 
 from __future__ import annotations
@@ -119,6 +121,16 @@ def _prior_highest(high, length: int) -> np.ndarray:
 DIRECTIONS = ("Both", "Long only", "Short only")
 
 
+#: The Pine inputs exactly as written.  Named so the fixed-input baseline can be re-run
+#: on the same windows as an optimised run instead of being quoted from an older study.
+PINE_DEFAULTS: dict = {
+    "pivot_length": 3,
+    "structure_length": 5,
+    "max_wait_bars": 30,
+    "reward_risk": 2.0,
+}
+
+
 class LiquiditySweepMssFvg(PineStrategy):
     """Sweep a swing, wait for a structure shift, then trade the first FVG retest."""
 
@@ -129,13 +141,15 @@ class LiquiditySweepMssFvg(PineStrategy):
     reward_risk: float = 2.0
     trade_direction: str = "Both"
 
-    #: Only the values the script was written with.  Nothing is fitted here; the
-    #: walk-forward still runs its protocol, but every window uses the same inputs.
+    #: The designed grid for the tuning study: 4 x 3 x 3 x 3 = 108 combinations.
+    #: These are the four inputs of the Pine script and nothing else - no parameter
+    #: was added, and the ranges are the ones the fixed-input study nominated as
+    #: worth testing (see ``docs/LIQUIDITY-SWEEP.md`` section 7).
     PARAM_RANGES: ClassVar[dict[str, list]] = {
-        "pivot_length": [3],
-        "structure_length": [5],
-        "max_wait_bars": [30],
-        "reward_risk": [2.0],
+        "pivot_length": [2, 3, 4, 5],
+        "structure_length": [3, 5, 8],
+        "max_wait_bars": [20, 30, 50],
+        "reward_risk": [1.5, 2.0, 3.0],
     }
 
     OPTIMIZE_METRIC = "Sharpe Ratio"
@@ -368,4 +382,15 @@ class LiquiditySweepMssFvg(PineStrategy):
             self._count(f"entries_{side}")
 
 
-__all__ = ["LiquiditySweepMssFvg"]
+class LiquiditySweepMssFvgFixed(LiquiditySweepMssFvg):
+    """The script as written: one value per input, so the optimiser has nothing to fit.
+
+    This is the baseline an optimised run is compared against.  It is a separate class
+    rather than a flag so the two runs can share one walk-forward implementation and
+    therefore one window geometry, one cost model and one sizing rule.
+    """
+
+    PARAM_RANGES: ClassVar[dict[str, list]] = {k: [v] for k, v in PINE_DEFAULTS.items()}
+
+
+__all__ = ["PINE_DEFAULTS", "LiquiditySweepMssFvg", "LiquiditySweepMssFvgFixed"]

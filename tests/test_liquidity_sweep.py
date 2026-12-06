@@ -9,6 +9,8 @@ implementation.
 
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -250,3 +252,27 @@ def test_trade_on_close_false_fills_on_the_next_open():
     trade = result["_trades"].iloc[0]
     assert trade["EntryTime"] == frame.index[35]
     assert trade["EntryPrice"] == pytest.approx(frame["Open"].iloc[35])
+
+
+# --------------------------------------------------------------- optimise study
+def test_the_declared_grid_is_the_four_pine_inputs_and_only_those():
+    from fbt.strategies import PINE_DEFAULTS, LiquiditySweepMssFvgFixed
+
+    grid = LiquiditySweepMssFvg.PARAM_RANGES
+    assert set(grid) == set(PINE_DEFAULTS)
+    assert grid == {
+        "pivot_length": [2, 3, 4, 5],
+        "structure_length": [3, 5, 8],
+        "max_wait_bars": [20, 30, 50],
+        "reward_risk": [1.5, 2.0, 3.0],
+    }
+    # 108 combinations, and the script's own values are all inside the ranges.
+    assert len(list(itertools.product(*grid.values()))) == 108
+    for key, value in PINE_DEFAULTS.items():
+        assert value in grid[key]
+
+    # The fixed-input baseline pins the grid to the Pine defaults and nothing else.
+    assert LiquiditySweepMssFvgFixed.PARAM_RANGES == {k: [v] for k, v in PINE_DEFAULTS.items()}
+    assert issubclass(LiquiditySweepMssFvgFixed, LiquiditySweepMssFvg)
+    # Pinning must not mutate the optimiser's grid on the parent class.
+    assert LiquiditySweepMssFvg.PARAM_RANGES["pivot_length"] == [2, 3, 4, 5]

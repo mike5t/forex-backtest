@@ -21,7 +21,7 @@ from __future__ import annotations
 import sys
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -338,24 +338,38 @@ def run_walkforward(
     config: WalkForwardConfig,
     *,
     constraint: Callable[[dict], bool] | None = None,
+    windows: Sequence[Window] | None = None,
 ) -> WalkForwardResult:
     """Run the whole walk-forward protocol and return the stitched result.
 
     ``frame`` is the resampled OHLC frame (``fbt.data.load_pair``); its attrs are
     copied into the result so the report can record how the bars were built.
     ``constraint`` filters parameter combinations, e.g. ``fast < slow``.
+
+    ``windows`` restricts the protocol to a subset of the windows the frame yields,
+    for slicing a study by period (one calendar year at a time) without changing the
+    window geometry.  Pass windows produced by :func:`build_windows` on the *same*
+    frame: each window is run on its own train/validate slice, so the subset's numbers
+    are the numbers those windows would have produced inside the full run, except that
+    the account starts again at the configured initial cash instead of carrying the
+    earlier windows' equity forward.
     """
     started = time.perf_counter()
     spec = pair_spec(config.pair)
     costs = config.resolved_costs()
     data = to_backtesting(frame)
     index = data.index
-    windows = build_windows(index, config)
-    if not windows:
-        raise ValueError(
-            "No valid walk-forward windows: history is shorter than train+validate "
-            f"({config.train}+{config.validate}) or below the bar minimums"
-        )
+    if windows is None:
+        windows = build_windows(index, config)
+        if not windows:
+            raise ValueError(
+                "No valid walk-forward windows: history is shorter than train+validate "
+                f"({config.train}+{config.validate}) or below the bar minimums"
+            )
+    else:
+        windows = list(windows)
+        if not windows:
+            raise ValueError("windows was given but contains none")
 
     metric = config.optimize_metric or strategy_cls.OPTIMIZE_METRIC
     ranges = dict(strategy_cls.PARAM_RANGES)

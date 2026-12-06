@@ -197,3 +197,33 @@ def test_ruin_stops_the_run_instead_of_measuring_pennies():
     assert result.ruin["equity"] <= 9_000
     # The run stops at the ruin window rather than continuing on a dead account.
     assert result.ruin["window"] == len(result.windows) - 1
+
+
+def test_window_subset_runs_only_the_windows_it_is_given():
+    """A period slice (one calendar year) reuses the full run's window geometry."""
+    frame = _frame()
+    full = run_walkforward(frame, TinyCross, _config())
+    chosen = full.windows[4:7]
+    subset = run_walkforward(
+        frame, TinyCross, _config(), windows=[window.window for window in chosen]
+    )
+
+    assert len(subset.windows) == 3
+    assert [w.window.val_start for w in subset.windows] == [
+        w.window.val_start for w in chosen
+    ]
+    # Parameters are fitted on the training block alone, so they must not depend on
+    # which other windows were run. Only the running account cash differs.
+    for sliced, original in zip(subset.windows, chosen, strict=True):
+        assert sliced.params == original.params
+        assert sliced.window.train_bars == original.window.train_bars
+        assert sliced.window.val_bars == original.window.val_bars
+    # The slice's stitched curve starts at the configured cash, not at the previous
+    # window's equity: a period slice is an independent measurement.
+    assert subset.curve.iloc[0] == pytest.approx(10_000)
+    assert full.curve.iloc[0] == pytest.approx(10_000)
+
+
+def test_an_empty_window_list_is_rejected():
+    with pytest.raises(ValueError, match="windows was given but contains none"):
+        run_walkforward(_frame(), TinyCross, _config(), windows=[])
