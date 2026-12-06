@@ -71,7 +71,8 @@ Proof runs write to `out/<PAIR>/`:
 EMA cross with an ATR stop, long and short, one position at a time. It is not a
 recommendation and it is not tuned until it looks good. The proof run reports whether
 it survives out of sample on GBPUSD and USDJPY, including a negative answer if that is
-what the data says. See `out/<PAIR>/summary.md` for the verdict on the last run.
+what the data says. It does not survive on either pair: see `docs/PROOF.md` for the
+numbers and `out/<PAIR>/summary.md` for the full report of the last run.
 
 ## Costs are part of the test
 

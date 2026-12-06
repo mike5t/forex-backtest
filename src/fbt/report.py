@@ -315,8 +315,7 @@ def render_markdown(result: WalkForwardResult, *, title: str) -> str:
         "return, using medians: "
         f"**{_fmt(deg.get('return_efficiency'), 2)}** "
         f"(means: {_fmt(deg.get('return_efficiency_mean'), 2)}). "
-        "Medians are the headline because a few extreme weeks can dominate a mean, "
-        "especially with fixed-lot sizing.\n"
+        "Medians are the headline because a few extreme weeks can dominate a mean.\n"
     )
 
     lines.append("## Per-window results\n")

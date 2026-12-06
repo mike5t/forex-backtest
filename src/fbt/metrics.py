@@ -219,12 +219,24 @@ def degradation(windows: pd.DataFrame) -> dict[str, float | None]:
     if windows.empty:
         return {}
 
-    usable = windows.dropna(subset=["is_annualized_return_pct", "oos_annualized_return_pct"])
+    columns = {"is_return_pct", "oos_return_pct", "train_start", "train_end",
+               "val_start", "val_end", "is_sharpe", "oos_sharpe",
+               "is_profit_factor", "oos_profit_factor"}
+    if not columns.issubset(windows.columns):
+        return {}
+    usable = windows.dropna(
+        subset=["is_return_pct", "oos_return_pct", "val_start", "val_end"]
+    ).copy()
     if usable.empty:
         return {}
 
-    is_ann = usable["is_annualized_return_pct"].astype(float)
-    oos_ann = usable["oos_annualized_return_pct"].astype(float)
+    is_ann = _annualized_series(usable, "is_return_pct", "train_start", "train_end")
+    oos_ann = _annualized_series(usable, "oos_return_pct", "val_start", "val_end")
+    valid = is_ann.notna() & oos_ann.notna()
+    usable, is_ann, oos_ann = usable[valid], is_ann[valid], oos_ann[valid]
+    if usable.empty:
+        return {}
+
     is_sharpe = usable["is_sharpe"].astype(float)
     oos_sharpe = usable["oos_sharpe"].astype(float)
     is_pf = usable["is_profit_factor"].astype(float)
@@ -232,14 +244,24 @@ def degradation(windows: pd.DataFrame) -> dict[str, float | None]:
 
     is_mean = float(is_ann.mean())
     oos_mean = float(oos_ann.mean())
-    efficiency = oos_mean / is_mean if is_mean > 0 else None
+    is_median = float(is_ann.median())
+    oos_median = float(oos_ann.median())
+    # The median is the headline: a mean over windows is easily dominated by a few
+    # extreme weeks, and those are common once costs or a losing streak have moved
+    # the account size around.
+    efficiency = oos_median / is_median if is_median > 0 else None
+    efficiency_mean = oos_mean / is_mean if is_mean > 0 else None
 
     return {
         "windows_compared": len(usable),
         "is_annualized_return_pct_mean": is_mean,
         "oos_annualized_return_pct_mean": oos_mean,
         "annualized_return_degradation_pp": is_mean - oos_mean,
+        "is_annualized_return_pct_median": is_median,
+        "oos_annualized_return_pct_median": oos_median,
+        "annualized_return_degradation_pp_median": is_median - oos_median,
         "return_efficiency": efficiency,
+        "return_efficiency_mean": efficiency_mean,
         "is_sharpe_mean": float(is_sharpe.mean()),
         "oos_sharpe_mean": float(oos_sharpe.mean()),
         "sharpe_degradation": float(is_sharpe.mean() - oos_sharpe.mean()),
@@ -248,6 +270,26 @@ def degradation(windows: pd.DataFrame) -> dict[str, float | None]:
         "oos_positive_window_share_pct": float((usable["oos_return_pct"] > 0).mean() * 100.0),
         "is_positive_window_share_pct": float((usable["is_return_pct"] > 0).mean() * 100.0),
     }
+
+
+def _annualized_series(
+    frame: pd.DataFrame, return_col: str, start_col: str, end_col: str
+) -> pd.Series:
+    """Annualise each window from its raw return and its own date span.
+
+    Windows shorter than five days are left as ``NaN``: extrapolating a few days of
+    returns produces numbers in the millions of percent that say nothing about the
+    strategy.  Recomputing from the raw return here keeps the figure independent of
+    how the per-window table happened to be produced.
+    """
+    years = (
+        pd.to_datetime(frame[end_col]) - pd.to_datetime(frame[start_col])
+    ).dt.total_seconds() / (365.25 * 86400)
+    growth = 1.0 + frame[return_col].astype(float) / 100.0
+    out = pd.Series(np.nan, index=frame.index, dtype=float)
+    valid = (years > 5 / 365.25) & (growth > 0)
+    out[valid] = (growth[valid] ** (1.0 / years[valid]) - 1.0) * 100.0
+    return out
 
 
 def format_window_table(windows: pd.DataFrame) -> str:
