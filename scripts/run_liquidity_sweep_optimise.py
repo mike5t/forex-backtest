@@ -453,8 +453,9 @@ def _year_verdict(records: list[dict]) -> str:
             else " - every slice still lost money after costs."
         ),
         f"It beat the fixed inputs on {len(better)} of {len(records)} slice"
-        f"{'s' if len(records) != 1 else ''}, by a mean "
-        f"{_f(float(np.mean(deltas)), signed=True, suffix=' pp')} of out-of-sample return.",
+        f"{'s' if len(records) != 1 else ''}, by a mean of "
+        f"{_f(float(np.mean(deltas)), signed=True, suffix=' pp')} in out-of-sample "
+        f"return.",
     ]
     if ruined:
         sentences.append(
@@ -475,7 +476,7 @@ def _year_verdict(records: list[dict]) -> str:
         )
         sentences.append(
             f"Parameter stability: the largest consecutive-window change rate for any "
-            f"input was {max_churn:.0f}%, so {verdict}."
+            f"input was {max_churn:.0f}%; {verdict}."
         )
     return " ".join(sentences)
 
@@ -531,12 +532,28 @@ def render_markdown(all_records: list[dict], *, status: str, complete: bool) -> 
         lines.append("")
 
     lines.append("## Method\n")
+    timing = ""
+    if all_records:
+        per_window = {
+            timeframe: [
+                record["tuned_elapsed"] / record["windows"]
+                for record in all_records
+                if record["timeframe"] == timeframe and record["windows"]
+            ]
+            for timeframe in sorted({record["timeframe"] for record in all_records})
+        }
+        timing = " Measured cost of the search: " + "; ".join(
+            f"{timeframe} {float(np.median(values)):.1f} s per window "
+            f"(worst {max(values):.1f} s)"
+            for timeframe, values in per_window.items()
+            if values
+        ) + "."
     lines.append(
         "* **Grid** (unchanged from the brief, no extra inputs): `pivot_length` "
         "2/3/4/5, `structure_length` 3/5/8, `max_wait_bars` 20/30/50, `reward_risk` "
-        "1.5/2.0/3.0 = 108 combinations per window. The full grid was affordable: a "
-        "28-day M15 training block is about 1,900 bars and the whole 108-combination "
-        "grid optimises on it in under two seconds.\n"
+        "1.5/2.0/3.0 = 108 combinations per window, fitted inside every training "
+        "block. The full grid was affordable: a 28-day M15 training block is about "
+        "1,900 trading bars, so all 108 combinations fit on it." + timing + "\n"
         "* **Protocol**: the harness defaults from the fixed study - 28-day training "
         "block, 7-day validation block, 7-day step, 3 days of warmup, ruin stop at 10% "
         "of starting cash, out-of-sample equity stitched per slice. Optimised on the "
@@ -731,16 +748,85 @@ def _synthesis(all_records: list[dict], *, complete: bool) -> str:
     lines.extend(slice_lines)
     lines.append("")
     overall_tuned = (total_tuned_all - 1) * 100.0
+    def _compounded(value: float) -> str:
+        """-99.9996% is a wipeout: say so instead of printing a rounded -100.00%."""
+        return (
+            "was wiped out (worse than -99.9%)"
+            if value < -99.9
+            else _f(value, signed=True, suffix="%")
+        )
+
     lines.append(
-        f"Compounding the four slice series together, the tuned version "
-        f"{_f(overall_tuned, signed=True, suffix='%')} against the fixed version's "
-        f"{_f((total_fixed_all - 1) * 100.0, signed=True, suffix='%')}. "
+        f"Compounding the four slice series together: the tuned account "
+        f"{_compounded(overall_tuned)}, the fixed version "
+        f"{_compounded((total_fixed_all - 1) * 100.0)}. "
         f"Mean R per trade across every slice-year: tuned "
         f"{_f(float(np.nanmean(r_tuned)), 3, signed=True)} against fixed "
         f"{_f(float(np.nanmean(r_fixed)), 3, signed=True)}. Mean consecutive-window "
         f"churn across every input and slice: {_f(float(np.nanmean(churn)), 0, suffix='%')} "
         f"(worst {_f(float(np.nanmax(churn)), 0, suffix='%')}).\n"
     )
+    # Sizing caveat: USDJPY is quoted in JPY, so the script's fixed 1 lot is a much
+    # larger position on a 1,000,000 JPY account than on a 1,000,000 USD one.  Percent
+    # returns for USDJPY therefore move in tens while GBPUSD moves in tenths, so the
+    # compounded percentages above are not comparable across pairs and a single large
+    # USDJPY year can dominate them.  Mean R is the scale-free read, so the verdict
+    # below is driven by R and by how often tuning beat the untuned run, not by the
+    # compounded percentage.
+    lines.append(
+        "Read the percentages with the sizing in mind: USDJPY is quoted in yen, so the "
+        "script's fixed 1 lot is a far larger position on a 1,000,000 JPY account "
+        "than on the GBPUSD one. USDJPY percentage returns therefore move in tens "
+        "while GBPUSD moves in tenths, one large USDJPY year can dominate a compounded "
+        "figure, and mean R - P&L over the money at risk at entry - is the scale-free "
+        "read of whether there is an edge.\n"
+    )
+    # How many slice-years actually show a positive, statistically distinguishable
+    # edge per trade, and how many beat the untuned run.  A profitable percentage with
+    # mean R indistinguishable from zero is sizing variance, not an edge.
+    r_positive = [
+        record
+        for record in all_records
+        if (record["tuned"]["r"].get("r_mean") or 0) > 0
+    ]
+    r_significant = [
+        record
+        for record in all_records
+        if (record["tuned"]["r"].get("r_mean") or 0) > 0
+        and (record["tuned"]["r"].get("r_t") or 0) > 2
+    ]
+    best_t = max(
+        (
+            record["tuned"]["r"].get("r_t")
+            for record in all_records
+            if record["tuned"]["r"].get("r_t") is not None
+        ),
+        default=float("nan"),
+    )
+    if not r_significant:
+        lines.append(
+            f"No slice-year reaches a mean R more than two standard errors above zero: "
+            f"the best t-statistic for a positive mean R is "
+            f"{_f(best_t, 1, signed=True)}. {len(r_positive)} of {len(all_records)} "
+            f"slice-years have a positive mean R, which is what a fair coin produces "
+            f"some of the time.\n"
+        )
+    else:
+        significant_names = ", ".join(
+            f"{record['year']} {record['pair']} {record['timeframe']}"
+            for record in r_significant
+        )
+        lines.append(
+            f"{len(r_significant)} of {len(all_records)} slice-years reach"
+            f"{'' if len(r_significant) != 1 else 'es'} a mean R more than two standard "
+            f"errors above zero (best t {_f(best_t, 1, signed=True)}); "
+            f"{len(r_positive)} of {len(all_records)} have a positive mean R at all. "
+            f"With {len(all_records)} independent slice-years tested, roughly "
+            f"{max(1, round(len(all_records) * 0.05))} results at that threshold are "
+            f"expected from chance alone, so a lone nominally significant year "
+            f"({significant_names}) is not evidence of an edge unless it repeats in "
+            f"adjacent years.\n"
+        )
     losers = [
         record
         for record in all_records
@@ -756,25 +842,57 @@ def _synthesis(all_records: list[dict], *, complete: bool) -> str:
             "can only re-arrange losses, and the selection it performs on the training "
             "block is paid for on the validation block.\n"
         )
-    elif overall_tuned <= 0 or better * 2 < len(all_records):
+    elif not r_significant:
         lines.append(
-            f"**Bottom line: no, not in aggregate.** Tuning was profitable in "
-            f"{tuned_positive} of {len(all_records)} slice-years, but compounding those "
-            f"years gives {_f(overall_tuned, signed=True, suffix='%')} and it beat the "
-            f"fixed inputs in only {better} of {len(all_records)} slice-years. The "
-            f"profitable years are selection noise inside that aggregate, not an edge: "
-            f"a strategy that was genuinely tunable would beat the untuned version in "
-            f"most slices, not a minority.\n"
+            f"**Bottom line: no. Tuning does not produce an edge out of sample, even "
+            f"though some years show a profit.** Tuning made money in "
+            f"{tuned_positive} of {len(all_records)} slice-years and beat the fixed "
+            f"inputs in {better} of {len(all_records)}, but not one slice-year's mean R "
+            f"per trade is statistically distinguishable from zero, and the optimiser "
+            f"changed its inputs in roughly two of every five consecutive windows. A "
+            f"positive percentage in that setting is the fixed 1-lot sizing spending "
+            f"variance on a search that re-picks its inputs weekly, not a repeatable "
+            f"edge: the same protocol is equally capable of producing a large negative "
+            f"year, as the tables above show. The underlying setup still finds a winner "
+            f"less often than its reward:risk needs, and tuning the four inputs does not "
+            f"change that.\n"
+        )
+    elif overall_tuned <= 0 or better * 2 < len(all_records):
+        mean_r_tuned = float(np.nanmean(r_tuned))
+        mean_r_fixed = float(np.nanmean(r_fixed))
+        worse_r = sum(
+            1
+            for record in all_records
+            if (record["tuned"]["r"].get("r_mean") or 0)
+            < (record["fixed"]["r"].get("r_mean") or 0)
+        )
+        lines.append(
+            f"**Bottom line: no, not in aggregate, and on average tuning made it "
+            f"worse.** Tuning was profitable in {tuned_positive} of "
+            f"{len(all_records)} slice-years and beat the fixed inputs in {better} of "
+            f"{len(all_records)}, which is a coin flip rather than a preference. "
+            f"Compounding those years: the tuned account "
+            f"{_compounded(overall_tuned)}, the fixed version "
+            f"{_compounded((total_fixed_all - 1) * 100.0)}; the mean "
+            f"R per trade is {_f(mean_r_tuned, 3, signed=True)} tuned against "
+            f"{_f(mean_r_fixed, 3, signed=True)} fixed: the optimiser's selections were "
+            f"worse than leaving the script at its own inputs in {worse_r} of "
+            f"{len(all_records)} slice-years. The profitable years are selection noise "
+            f"inside that aggregate, not an edge: a setup that was genuinely tunable "
+            f"would beat the untuned version in most slices and earn a higher mean R, "
+            f"and this does neither.\n"
         )
     else:
         lines.append(
             f"**Bottom line: yes on these years, with a large caveat.** Compounding the "
             f"finished years gives {_f(overall_tuned, signed=True, suffix='%')} and the "
             f"tuned run beat the fixed inputs in {better} of {len(all_records)} "
-            f"slice-years. Read that against the churn figures above: an optimiser that "
-            f"changes its inputs every week can produce a positive aggregate by "
-            f"selection luck alone, so what would count as an edge is a stable choice "
-            f"plus a positive mean R that is not confined to one pair or year.\n"
+            f"slice-years, with {len(r_significant)} slice-years where mean R is more "
+            f"than two standard errors above zero. Read that against the churn figures "
+            f"above: an optimiser that changes its inputs every week can produce a "
+            f"positive aggregate by selection luck alone, so what would count as an edge "
+            f"is a stable choice plus a positive mean R that is not confined to one pair "
+            f"or year.\n"
         )
     lines.append(
         "Two details matter for reading the tables honestly. First, the optimiser sees "
@@ -913,6 +1031,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--report", default=str(REPORT_PATH))
     parser.add_argument("--status-file", default=None)
     parser.add_argument("--no-commit", action="store_true")
+    parser.add_argument(
+        "--render-only",
+        action="store_true",
+        help="rebuild the report from the year-*.json already in --out, no runs",
+    )
     return parser.parse_args()
 
 
@@ -925,6 +1048,30 @@ def main() -> int:
     status_file = Path(args.status_file) if args.status_file else None
     out_root.mkdir(parents=True, exist_ok=True)
     started_all = time.perf_counter()
+
+    if args.render_only:
+        # Editing the report prose must not require re-running twelve years: rebuild
+        # the markdown from the records every completed year already wrote.
+        all_records = []
+        for path in sorted(out_root.glob("year-*.json")):
+            all_records.extend(json.loads(path.read_text()))
+        if not all_records:
+            raise SystemExit(f"no year-*.json records under {out_root}")
+        years = sorted({record["year"] for record in all_records}, reverse=True)
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            render_markdown(
+                all_records,
+                status=(
+                    f"complete: {', '.join(str(y) for y in years)} (newest first). "
+                    f"Rebuilt {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}."
+                ),
+                complete=True,
+            )
+            + "\n"
+        )
+        print(f"rebuilt {report_path} from {len(all_records)} slice-years")
+        return 0
 
     # The year list defaults to every year the data covers, newest first.
     probe_frames: dict[tuple[str, str], pd.DataFrame] = {}

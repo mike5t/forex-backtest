@@ -2,7 +2,7 @@
 
 The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the captain's Pine script at the values it was written with and found no edge: **the optimiser was pinned, so nothing was fitted.** This study asks the next question - is there a combination of the script's own four inputs that does have an edge - and answers it out of sample, one calendar year at a time, newest first.
 
-**Status:** complete: 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015 (newest first). Updated 2026-12-06 17:23 UTC.
+**Status:** complete: 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015 (newest first). Rebuilt 2026-12-06 17:25 UTC.
 
 ## Headline, newest year first
 
@@ -116,7 +116,7 @@ Churn is the share of consecutive windows in which the optimiser changed that in
 
 ## Method
 
-* **Grid** (unchanged from the brief, no extra inputs): `pivot_length` 2/3/4/5, `structure_length` 3/5/8, `max_wait_bars` 20/30/50, `reward_risk` 1.5/2.0/3.0 = 108 combinations per window. The full grid was affordable: a 28-day M15 training block is about 1,900 bars and the whole 108-combination grid optimises on it in under two seconds.
+* **Grid** (unchanged from the brief, no extra inputs): `pivot_length` 2/3/4/5, `structure_length` 3/5/8, `max_wait_bars` 20/30/50, `reward_risk` 1.5/2.0/3.0 = 108 combinations per window, fitted inside every training block. The full grid was affordable: a 28-day M15 training block is about 1,900 trading bars, so all 108 combinations fit on it. Measured cost of the search: H1 0.9 s per window (worst 1.1 s); M15 1.7 s per window (worst 2.2 s).
 * **Protocol**: the harness defaults from the fixed study - 28-day training block, 7-day validation block, 7-day step, 3 days of warmup, ruin stop at 10% of starting cash, out-of-sample equity stitched per slice. Optimised on the strategy's own metric (`Sharpe Ratio`) inside each training block.
 * **Comparison**: the identical windows re-run at the Pine defaults (`pivot_length=3`, `structure_length=5`, `max_wait_bars=30`, `reward_risk=2.0`) through the same code path, so the tuned-vs-fixed delta is paired by window.
 * **Costs**: realistic retail only - spread 0.6 pips GBPUSD / 0.7 USDJPY, 0.2 pips slippage per fill, 7 USD per lot round turn, 30:1 leverage, fixed 1 lot on 1,000,000 initial capital, entries at the signal bar's close. No M5 (cost and noise dominated it) and no Pine cost model (its 0.01% commission is more expensive than a real retail account, so it is not the optimistic case it sounds like).
@@ -127,7 +127,7 @@ Churn is the share of consecutive windows in which the optimiser changed that in
 
 validation windows from 2026-01-02 to 2026-11-24, 47 windows (partial year: the data ends mid-year).
 
-Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 1 of 4 slices, by a mean -7.28 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 1 of 4 slices, by a mean of -7.28 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -162,7 +162,7 @@ Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice sti
 
 validation windows from 2025-01-03 to 2026-01-02, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 1 of 4 (best: USDJPY M15 +89.00%). It beat the fixed inputs on 2 of 4 slices, by a mean +36.36 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 1 of 4 (best: USDJPY M15 +89.00%). It beat the fixed inputs on 2 of 4 slices, by a mean of +36.36 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -197,7 +197,7 @@ Across the 4 slices, tuning produced a positive year in 1 of 4 (best: USDJPY M15
 
 validation windows from 2024-01-05 to 2025-01-03, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 4 of 4 slices, by a mean +1.62 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 4 of 4 slices, by a mean of +1.62 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -232,7 +232,7 @@ Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice sti
 
 validation windows from 2023-01-06 to 2024-01-05, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 +9.79%). It beat the fixed inputs on 1 of 4 slices, by a mean -0.93 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 +9.79%). It beat the fixed inputs on 1 of 4 slices, by a mean of -0.93 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -267,7 +267,7 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 
 
 validation windows from 2022-01-07 to 2023-01-06, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 +87.04%). It beat the fixed inputs on 4 of 4 slices, by a mean +4.77 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 55%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 +87.04%). It beat the fixed inputs on 4 of 4 slices, by a mean of +4.77 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 55%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -302,7 +302,7 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 
 
 validation windows from 2021-01-01 to 2022-01-07, 53 windows.
 
-Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 0 of 4 slices, by a mean -11.51 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 54%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 0 of 4 slices, by a mean of -11.51 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 54%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -337,7 +337,7 @@ Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice sti
 
 validation windows from 2020-01-03 to 2021-01-01, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15 +9.81%). It beat the fixed inputs on 1 of 4 slices, by a mean -3.51 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 55%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15 +9.81%). It beat the fixed inputs on 1 of 4 slices, by a mean of -3.51 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 55%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -372,7 +372,7 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15
 
 validation windows from 2019-01-04 to 2020-01-03, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15 +5.93%). It beat the fixed inputs on 2 of 4 slices, by a mean -0.32 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15 +5.93%). It beat the fixed inputs on 2 of 4 slices, by a mean of -0.32 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -407,7 +407,7 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY M15
 
 validation windows from 2018-01-05 to 2019-01-04, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD H1 +0.19%). It beat the fixed inputs on 1 of 4 slices, by a mean -20.19 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD H1 +0.19%). It beat the fixed inputs on 1 of 4 slices, by a mean of -20.19 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -442,7 +442,7 @@ Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD H1 
 
 validation windows from 2017-01-06 to 2018-01-05, 52 windows.
 
-Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD M15 +0.42%). It beat the fixed inputs on 3 of 4 slices, by a mean -5.67 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD M15 +0.42%). It beat the fixed inputs on 3 of 4 slices, by a mean of -5.67 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 57%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -477,7 +477,7 @@ Across the 4 slices, tuning produced a positive year in 1 of 4 (best: GBPUSD M15
 
 validation windows from 2016-01-01 to 2017-01-06, 53 windows.
 
-Across the 4 slices, tuning produced a positive year in 2 of 4 (best: GBPUSD M15 +0.21%). It beat the fixed inputs on 2 of 4 slices, by a mean -27.12 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 58%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 2 of 4 (best: GBPUSD M15 +0.21%). It beat the fixed inputs on 2 of 4 slices, by a mean of -27.12 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 58%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -512,7 +512,7 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: GBPUSD M15
 
 validation windows from 2015-01-30 to 2016-01-01, 48 windows.
 
-Across the 4 slices, tuning produced a positive year in 1 of 4 (best: USDJPY M15 +14.81%). It beat the fixed inputs on 2 of 4 slices, by a mean -7.15 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+Across the 4 slices, tuning produced a positive year in 1 of 4 (best: USDJPY M15 +14.81%). It beat the fixed inputs on 2 of 4 slices, by a mean of -7.15 pp in out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 53%; churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
 
 | pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -554,9 +554,13 @@ All 12 calendar years (2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 202
 | USDJPY | H1 | -83.22% | -99.20% | 3/12 | 5/12 | 0 | -0.116 | -0.036 |
 | USDJPY | M15 | -99.26% | -99.55% | 4/12 | 6/12 | 0 | -0.173 | -0.159 |
 
-Compounding the four slice series together, the tuned version -100.00% against the fixed version's -99.88%. Mean R per trade across every slice-year: tuned -0.102 against fixed -0.069. Mean consecutive-window churn across every input and slice: 40% (worst 58%).
+Compounding the four slice series together: the tuned account was wiped out (worse than -99.9%), the fixed version -99.88%. Mean R per trade across every slice-year: tuned -0.102 against fixed -0.069. Mean consecutive-window churn across every input and slice: 40% (worst 58%).
 
-**Bottom line: no, not in aggregate.** Tuning was profitable in 14 of 48 slice-years, but compounding those years gives -100.00% and it beat the fixed inputs in only 23 of 48 slice-years. The profitable years are selection noise inside that aggregate, not an edge: a strategy that was genuinely tunable would beat the untuned version in most slices, not a minority.
+Read the percentages with the sizing in mind: USDJPY is quoted in yen, so the script's fixed 1 lot is a far larger position on a 1,000,000 JPY account than on the GBPUSD one. USDJPY percentage returns therefore move in tens while GBPUSD moves in tenths, one large USDJPY year can dominate a compounded figure, and mean R - P&L over the money at risk at entry - is the scale-free read of whether there is an edge.
+
+1 of 48 slice-years reaches a mean R more than two standard errors above zero (best t +2.0); 12 of 48 have a positive mean R at all. With 48 independent slice-years tested, roughly 2 results at that threshold are expected from chance alone, so a lone nominally significant year (2023 GBPUSD H1) is not evidence of an edge unless it repeats in adjacent years.
+
+**Bottom line: no, not in aggregate, and on average tuning made it worse.** Tuning was profitable in 14 of 48 slice-years and beat the fixed inputs in 23 of 48, which is a coin flip rather than a preference. Compounding those years: the tuned account was wiped out (worse than -99.9%), the fixed version -99.88%; the mean R per trade is -0.102 tuned against -0.069 fixed: the optimiser's selections were worse than leaving the script at its own inputs in 26 of 48 slice-years. The profitable years are selection noise inside that aggregate, not an edge: a setup that was genuinely tunable would beat the untuned version in most slices and earn a higher mean R, and this does neither.
 
 Two details matter for reading the tables honestly. First, the optimiser sees four weeks and is then judged on one; with 108 combinations it will always find a training-window winner, so a positive in-sample number is guaranteed and only the out-of-sample column is evidence. Second, the fixed-input rows are re-measured here on the identical windows rather than copied from the fixed study, because that study compounded one account across eleven years while these slices restart each year.
 

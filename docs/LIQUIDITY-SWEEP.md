@@ -46,6 +46,10 @@ a 37.5% hit rate, and the setup does not have it.
 | does it have an edge before costs? | barely anything: gross mean R is -0.03 on GBPUSD M5, -0.00 on M15, +0.05 on H1; none is statistically distinguishable from zero |
 | does Pine's own cost model flatter it? | **no, the opposite.** Pine's 0.01% commission costs 2.82 pips per lot round turn on GBPUSD against 1.70 for the realistic model, so the fidelity run is *worse* at every timeframe |
 
+The follow-up question - can the four inputs be tuned into an edge - is answered in
+[`LIQUIDITY-SWEEP-OPTIMISE.md`](LIQUIDITY-SWEEP-OPTIMISE.md): over 48 slice-years it
+does not, and the tuned run earns a lower mean R than the untuned one.
+
 ## What was run
 
 * **Data**: the captain's IC Markets M1 exports, read from

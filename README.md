@@ -61,6 +61,7 @@ Proof runs write to `out/<PAIR>/`:
     src/fbt/strategies/      one module per translated Pine script
     scripts/run_proof.py     end-to-end demonstration run
     scripts/run_liquidity_sweep.py  the captain's own strategy, three timeframes, two cost models
+    scripts/run_liquidity_sweep_optimise.py  the same strategy with the optimiser on, one calendar year at a time
     notebooks/               the captain's entry point
     docs/PINE-TRANSLATION.md how each Pine construct maps, and what does not
     docs/template_strategy.py starting point for a translation
@@ -85,6 +86,9 @@ and USDJPY under a realistic retail cost model and Pine's own, together with the
 funnel, the in-sample/out-of-sample degradation and everything the translation could
 not reproduce exactly. It does not survive out of sample on any of the eighteen runs;
 the per-trade analysis in that document is the useful part.
+`docs/LIQUIDITY-SWEEP-OPTIMISE.md` is the follow-up that turns the optimiser on over
+a 108-combination grid of the script's own four inputs, year by year: tuning does not
+rescue it either, and the report says by how much it makes things worse.
 
 ## Costs are part of the test
 
