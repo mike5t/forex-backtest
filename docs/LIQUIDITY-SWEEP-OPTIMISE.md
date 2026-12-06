@@ -2,7 +2,7 @@
 
 The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the captain's Pine script at the values it was written with and found no edge: **the optimiser was pinned, so nothing was fitted.** This study asks the next question - is there a combination of the script's own four inputs that does have an edge - and answers it out of sample, one calendar year at a time, newest first.
 
-**Status:** running: 2026, 2025, 2024, 2023, 2022 complete; 2021 in progress. Updated 2026-12-06 16:44 UTC.
+**Status:** running: 2026, 2025, 2024, 2023, 2022, 2021 complete; 2020 in progress. Updated 2026-12-06 16:49 UTC.
 
 ## Headline, newest year first
 
@@ -30,6 +30,10 @@ Out-of-sample only: parameters are chosen on the 28-day training block and then 
 | 2022 | GBPUSD | H1 | +0.46% | **+0.58%** | +0.13 pp | 1.36 | 40.4% | 52 | -0.52% | yes |
 | 2022 | USDJPY | M15 | -61.19% | **-58.49%** | +2.70 pp | 0.76 | 33.8% | 133 | -61.43% | yes |
 | 2022 | USDJPY | H1 | +70.78% | **+87.04%** | +16.26 pp | 1.75 | 48.9% | 45 | -18.84% | yes |
+| 2021 | GBPUSD | M15 | -0.63% | **-0.76%** | -0.13 pp | 0.78 | 28.0% | 214 | -0.92% | no |
+| 2021 | GBPUSD | H1 | +0.34% | **-0.11%** | -0.45 pp | 0.93 | 39.0% | 59 | -0.50% | no |
+| 2021 | USDJPY | M15 | -0.51% | **-26.64%** | -26.13 pp | 0.86 | 37.3% | 204 | -44.00% | no |
+| 2021 | USDJPY | H1 | -23.56% | **-42.90%** | -19.34 pp | 0.60 | 35.5% | 62 | -50.55% | no |
 
 ### Parameter churn by year
 
@@ -57,6 +61,10 @@ Churn is the share of consecutive windows in which the optimiser changed that in
 | 2022 | GBPUSD | H1 | 43% | 41% | 41% | 45% | 32/108 | 13.5% | 76% |
 | 2022 | USDJPY | M15 | 39% | 33% | 35% | 37% | 27/108 | 15.4% | 71% |
 | 2022 | USDJPY | H1 | 43% | 55% | 31% | 45% | 28/108 | 11.5% | 82% |
+| 2021 | GBPUSD | M15 | 29% | 33% | 29% | 42% | 33/108 | 9.4% | 67% |
+| 2021 | GBPUSD | H1 | 37% | 35% | 37% | 38% | 33/108 | 5.7% | 69% |
+| 2021 | USDJPY | M15 | 54% | 50% | 44% | 48% | 36/108 | 9.4% | 79% |
+| 2021 | USDJPY | H1 | 48% | 37% | 37% | 42% | 34/108 | 5.7% | 87% |
 
 ## Method
 
@@ -242,20 +250,55 @@ Across the 4 slices, tuning produced a positive year in 2 of 4 (best: USDJPY H1 
 | USDJPY | M15 | 2 (17.3%), 3 (21.2%), 4 (7.7%), 5 (53.8%) | 3 (40.4%), 5 (15.4%), 8 (44.2%) | 20 (71.2%), 30 (17.3%), 50 (11.5%) | 1.5 (50%), 2.0 (26.9%), 3.0 (23.1%) | pivot length=5, structure length=8, timeout (bars)=20, reward:risk=1.5 (15.4%) |
 | USDJPY | H1 | 2 (36.5%), 3 (7.7%), 4 (34.6%), 5 (21.2%) | 3 (44.2%), 5 (17.3%), 8 (38.5%) | 20 (69.2%), 30 (13.5%), 50 (17.3%) | 1.5 (44.2%), 2.0 (25%), 3.0 (30.8%) | pivot length=2, structure length=3, timeout (bars)=20, reward:risk=3.0 (11.5%) |
 
+## 2021
+
+validation windows from 2021-01-01 to 2022-01-07, 53 windows.
+
+Across the 4 slices, tuning produced a positive year in 0 of 4 - every slice still lost money after costs. It beat the fixed inputs on 0 of 4 slices, by a mean -11.51 pp of out-of-sample return. Parameter stability: the largest consecutive-window change rate for any input was 54%, so churn is high - at least one input changed in more than half of the consecutive windows, so the optimiser was fitting noise.
+
+| pair | timeframe | variant | OOS return | max DD | PF | win rate | trades | mean R | t | R gross | at target | at stop |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| GBPUSD | M15 | fixed | -0.63% | -0.86% | 0.82 | 30.0% | 230 | -0.164 | -2.0 | -0.068 | 28.3% | 63.9% |
+| GBPUSD | M15 | tuned | -0.76% | -0.92% | 0.78 | 28.0% | 214 | -0.185 | -2.0 | -0.095 | 22.0% | 65.9% |
+| GBPUSD | H1 | fixed | +0.34% | -0.40% | 1.24 | 44.3% | 61 | +0.098 | +0.6 | +0.139 | 26.2% | 42.6% |
+| GBPUSD | H1 | tuned | -0.11% | -0.50% | 0.93 | 39.0% | 59 | -0.105 | -0.7 | -0.068 | 15.3% | 49.2% |
+| USDJPY | M15 | fixed | -0.51% | -24.30% | 1.00 | 40.7% | 209 | -0.030 | -0.3 | +0.121 | 33.5% | 56.5% |
+| USDJPY | M15 | tuned | -26.64% | -44.00% | 0.86 | 37.3% | 204 | -0.142 | -1.7 | +0.009 | 31.4% | 59.3% |
+| USDJPY | H1 | fixed | -23.56% | -37.04% | 0.77 | 34.9% | 63 | -0.151 | -1.1 | -0.075 | 20.6% | 52.4% |
+| USDJPY | H1 | tuned | -42.90% | -50.55% | 0.60 | 35.5% | 62 | -0.167 | -1.2 | -0.095 | 24.2% | 53.2% |
+
+**Tuned vs fixed, paired by window**
+
+| pair | timeframe | return delta | windows tuned better | mean window delta | t |
+|---|---|---:|---:|---:|---:|
+| GBPUSD | M15 | -0.13 pp | 26/53 (49%) | -0.002 pp | -0.3 |
+| GBPUSD | H1 | -0.45 pp | 14/53 (26%) | -0.008 pp | -1.3 |
+| USDJPY | M15 | -26.13 pp | 24/53 (45%) | -0.554 pp | -0.9 |
+| USDJPY | H1 | -19.34 pp | 18/53 (34%) | -0.529 pp | -0.9 |
+
+**Chosen values across the year**
+
+| pair | timeframe | pivot length | structure length | timeout (bars) | reward:risk | most frequent combination |
+|---|---|---|---|---|---|---|
+| GBPUSD | M15 | 2 (28.3%), 3 (32.1%), 4 (3.8%), 5 (35.8%) | 3 (37.7%), 5 (17%), 8 (45.3%) | 20 (35.8%), 30 (34%), 50 (30.2%) | 1.5 (20.8%), 2.0 (24.5%), 3.0 (54.7%) | pivot length=5, structure length=8, timeout (bars)=50, reward:risk=3.0 (9.4%) |
+| GBPUSD | H1 | 2 (35.8%), 3 (24.5%), 4 (24.5%), 5 (15.1%) | 3 (47.2%), 5 (9.4%), 8 (43.4%) | 20 (52.8%), 30 (7.5%), 50 (39.6%) | 1.5 (37.7%), 2.0 (26.4%), 3.0 (35.8%) | pivot length=2, structure length=3, timeout (bars)=50, reward:risk=1.5 (5.7%) |
+| USDJPY | M15 | 2 (15.1%), 3 (28.3%), 4 (39.6%), 5 (17%) | 3 (18.9%), 5 (35.8%), 8 (45.3%) | 20 (30.2%), 30 (32.1%), 50 (37.7%) | 1.5 (47.2%), 2.0 (26.4%), 3.0 (26.4%) | pivot length=3, structure length=8, timeout (bars)=50, reward:risk=1.5 (9.4%) |
+| USDJPY | H1 | 2 (39.6%), 3 (28.3%), 4 (7.5%), 5 (24.5%) | 3 (43.4%), 5 (30.2%), 8 (26.4%) | 20 (52.8%), 30 (18.9%), 50 (28.3%) | 1.5 (39.6%), 2.0 (22.6%), 3.0 (37.7%) | pivot length=5, structure length=8, timeout (bars)=50, reward:risk=1.5 (5.7%) |
+
 ## Does tuning turn a losing strategy into a winner? (provisional)
 
-Calendar years finished so far: 5 (2022, 2023, 2024, 2025, 2026), 20 slice-years. **The tuned version was profitable in 5 of 20 slice-years and beat the fixed inputs in 12 of 20.** This section is provisional while later years run. Chaining each slice's years together gives:
+Calendar years finished so far: 6 (2021, 2022, 2023, 2024, 2025, 2026), 24 slice-years. **The tuned version was profitable in 5 of 24 slice-years and beat the fixed inputs in 12 of 24.** This section is provisional while later years run. Chaining each slice's years together gives:
 
 | pair | timeframe | fixed chained | tuned chained | profitable years | tuned beats fixed | ruined years | mean R tuned | mean R fixed |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| GBPUSD | H1 | +1.15% | +1.00% | 2/5 | 3/5 | 0 | +0.000 | +0.027 |
-| GBPUSD | M15 | -0.45% | -2.12% | 0/5 | 2/5 | 0 | -0.173 | -0.088 |
-| USDJPY | H1 | -83.10% | -79.82% | 2/5 | 4/5 | 0 | -0.092 | -0.127 |
-| USDJPY | M15 | -96.57% | -88.02% | 1/5 | 3/5 | 0 | -0.246 | -0.269 |
+| GBPUSD | H1 | +1.49% | +0.88% | 2/6 | 3/6 | 0 | -0.017 | +0.039 |
+| GBPUSD | M15 | -1.07% | -2.86% | 0/6 | 2/6 | 0 | -0.175 | -0.100 |
+| USDJPY | H1 | -87.08% | -88.48% | 2/6 | 4/6 | 0 | -0.105 | -0.131 |
+| USDJPY | M15 | -96.59% | -91.21% | 1/6 | 3/6 | 0 | -0.229 | -0.229 |
 
-Compounding the four slice series together, the tuned version -97.61% against the fixed version's -99.42%. Mean R per trade across every slice-year: tuned -0.128 against fixed -0.114. Mean consecutive-window churn across every input and slice: 40% (worst 57%).
+Compounding the four slice series together, the tuned version -99.01% against the fixed version's -99.56%. Mean R per trade across every slice-year: tuned -0.131 against fixed -0.105. Mean consecutive-window churn across every input and slice: 40% (worst 57%).
 
-**Bottom line: no, not in aggregate.** Tuning was profitable in 5 of 20 slice-years, but compounding those years gives -97.61% and it beat the fixed inputs in only 12 of 20 slice-years. The profitable years are selection noise inside that aggregate, not an edge: a strategy that was genuinely tunable would beat the untuned version in most slices, not a minority.
+**Bottom line: no, not in aggregate.** Tuning was profitable in 5 of 24 slice-years, but compounding those years gives -99.01% and it beat the fixed inputs in only 12 of 24 slice-years. The profitable years are selection noise inside that aggregate, not an edge: a strategy that was genuinely tunable would beat the untuned version in most slices, not a minority.
 
 Two details matter for reading the tables honestly. First, the optimiser sees four weeks and is then judged on one; with 108 combinations it will always find a training-window winner, so a positive in-sample number is guaranteed and only the out-of-sample column is evidence. Second, the fixed-input rows are re-measured here on the identical windows rather than copied from the fixed study, because that study compounded one account across eleven years while these slices restart each year.
 
