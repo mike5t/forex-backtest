@@ -2,10 +2,11 @@
 
 Backtesting and walk-forward optimisation for the captain's forex strategies.
 
-The strategies arrive as Pine Script from TradingView. This project's job is to turn each one
-into a faithful `backtesting.py` strategy class, then test it honestly: rolling
-train/validate windows, parameters optimised on the training block and applied untouched to
-the next unseen block, with the out-of-sample results stitched into one equity curve.
+The strategies arrive as Pine Script from TradingView. This project turns each one into
+a faithful `backtesting.py` strategy class, then tests it honestly: rolling
+train/validate windows, parameters optimised on the training block and applied
+untouched to the next unseen block, with the out-of-sample results stitched into one
+continuous equity curve.
 
 ## Data
 
@@ -16,17 +17,74 @@ M1 bars exported from IC Markets, 2015-01-01 to 2026-11-24, live outside this re
       2026.11.24USDJPY_icmarkets-M1-No Session.csv
       ... (AUDUSD, EURUSD, USDCAD also present)
 
-Columns: `Date,Time,Open,High,Low,Close,Volume`, one row per M1 bar, ~4.4 million rows per
-pair. They are never committed here; `data/raw` is gitignored and the loader takes a path.
+Columns: `Date,Time,Open,High,Low,Close,Volume`, one row per M1 bar, ~4.4 million rows
+per pair. They are never committed here; `data/raw` is gitignored and the loader takes
+a path (defaulting to the directory above).
+
+The resampler cuts the series into contiguous trading segments first, so a bucket can
+never merge Friday's close with Monday's open. Buckets that are only partly covered by
+real bars (session edges, data holes) are dropped and counted rather than presented as
+full bars. Bars are labelled by open time, like TradingView.
+
+## Quick start
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest                          # unit tests, no data needed
+.venv/bin/python scripts/run_proof.py     # both pairs, full history, writes out/
+```
+
+Or open `notebooks/walkforward.ipynb` and run the cells; it is the same pipeline with
+the numbers and the equity curve rendered inline.
+
+Proof runs write to `out/<PAIR>/`:
+
+    equity_curve.png   stitched out-of-sample curve + per-window returns
+    windows.csv        every window's chosen parameters and IS/OOS statistics
+    trades.csv         every out-of-sample trade
+    params.csv         how often each parameter value was chosen
+    summary.json       machine-readable aggregate, degradation and costs
+    summary.md         readable report with a mechanical survive/fail verdict
+
+`out/` is gitignored: results are generated, not committed.
 
 ## Layout
 
-    src/fbt/          the harness (loader, resampler, walk-forward, metrics, reporting)
-    strategies/       one module per strategy, translated from Pine
-    notebooks/        the Jupyter notebooks the captain runs
-    out/              results: equity curves, stats tables, per-window records (gitignored)
+    src/fbt/data.py          M1 loader, segment-aware resampling, sessions, pair specs
+    src/fbt/indicators.py    Pine ta.* equivalents (exact formulas, incl. Wilder seeding)
+    src/fbt/strategy.py      Pine-shaped PineStrategy: init / next_bar / entry / exit
+    src/fbt/costs.py         spread, slippage, commission, lot and fixed-risk sizing
+    src/fbt/walkforward.py   rolling windows, optimisation, stitched OOS curve
+    src/fbt/metrics.py       per-window and aggregate stats, degradation
+    src/fbt/report.py        equity curve, tables, CSV/JSON/Markdown, verdict
+    src/fbt/strategies/      one module per translated Pine script
+    scripts/run_proof.py     end-to-end demonstration run
+    notebooks/               the captain's entry point
+    docs/PINE-TRANSLATION.md how each Pine construct maps, and what does not
+    docs/template_strategy.py starting point for a translation
+    tests/                   unit tests for the layers above
 
-## Status
+## The proof strategy
 
-Skeleton only. The harness, the data loader and the first translated strategy are built by
-the first task; see `docs/PLAN.md` once it lands.
+`EmaAtrCross` (`src/fbt/strategies/ema_atr.py`) is a deliberately simple example: an
+EMA cross with an ATR stop, long and short, one position at a time. It is not a
+recommendation and it is not tuned until it looks good. The proof run reports whether
+it survives out of sample on GBPUSD and USDJPY, including a negative answer if that is
+what the data says. See `out/<PAIR>/summary.md` for the verdict on the last run.
+
+## Costs are part of the test
+
+A backtest without costs is fiction, so `Costs` requires the spread and takes
+commission and slippage explicitly. The defaults (0.6 pips + 0.2 pips slippage +
+7 USD per lot round turn on GBPUSD) are plausible retail numbers, not the captain's
+exact account. Check `src/fbt/costs.py` for the precise mapping onto
+`backtesting.py`'s broker and for the approximations that remain (spread charged once
+per trade, slippage on every fill, no swap or partial fills).
+
+## Adding a strategy
+
+Copy `docs/template_strategy.py`, translate the Pine script as described in
+`docs/PINE-TRANSLATION.md`, add the class to `src/fbt/strategies/__init__.py`, and run
+the notebook or `scripts/run_proof.py` against it. Record any approximation that could
+not be reproduced faithfully in the strategy module's docstring.
