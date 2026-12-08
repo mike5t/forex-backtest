@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Honest walk-forward test of the captain's Liquidity Sweep / MSS / FVG strategy.
+"""Honest walk-forward test of a Liquidity Sweep / MSS / FVG strategy.
 
 The Pine source is ``strategies/pine/liquidity-sweep-mss-fvg.pine`` and the
 translation is ``fbt.strategies.LiquiditySweepMssFvg``.  Nothing is tuned: the
@@ -11,7 +11,7 @@ Each (pair, timeframe, cost model) run uses the harness protocol with its defaul
 28-day training block, 7-day validation block, 7-day step, 3 days of warmup bars,
 out-of-sample equity stitched into one curve.
 
-Two cost models, so the captain can see what the costs cost:
+Two cost models, so the cost of the costs is visible:
 
 ``realistic``
     The harness's retail forex numbers: the pair's typical spread, 0.2 pips slippage
@@ -54,7 +54,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from fbt.costs import Costs  # noqa: E402
-from fbt.data import DEFAULT_RAW_DIR, load_pair, pair_spec  # noqa: E402
+from fbt.data import SAMPLE_DIR, load_pair, pair_spec, resolve_data_dir  # noqa: E402
 from fbt.report import write_report  # noqa: E402
 from fbt.strategies import LiquiditySweepMssFvg  # noqa: E402
 from fbt.walkforward import WalkForwardConfig, diagnostics_total, run_walkforward  # noqa: E402
@@ -128,7 +128,7 @@ def cost_per_trade_pips(costs: Costs, pair: str, reference_price: float) -> floa
 
 
 def trade_cost_summary(trades: pd.DataFrame, pair: str, cost_pips: float) -> dict[str, float]:
-    """Trade-level facts the captain asked for at M5: win size against cost."""
+    """Trade-level facts that matter most at M5: win size against cost."""
     spec = pair_spec(pair)
     if trades is None or len(trades) == 0:
         return {
@@ -287,7 +287,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--train", default="28D")
     parser.add_argument("--validate", default="7D")
     parser.add_argument("--warmup", default="3D")
-    parser.add_argument("--data-dir", default=str(DEFAULT_RAW_DIR))
+    parser.add_argument("--data-dir", default=None,
+                        help="$FBT_DATA_DIR, else data/raw/, else the synthetic sample")
     parser.add_argument("--out", default=str(ROOT / "out" / "liquidity-sweep"))
     return parser.parse_args()
 
@@ -299,6 +300,14 @@ def main() -> int:
     modes = [m.strip().lower() for m in args.modes.split(",") if m.strip()]
     out_root = Path(args.out)
     out_root.mkdir(parents=True, exist_ok=True)
+    args.data_dir = str(resolve_data_dir(args.data_dir))
+    print(f"data directory: {args.data_dir}", flush=True)
+    if Path(args.data_dir) == SAMPLE_DIR:
+        print(
+            "WARNING: reading the committed SYNTHETIC sample. This exercises the "
+            "pipeline; its numbers are not a market result.",
+            flush=True,
+        )
 
     # One set of aggregate files per invocation, so two pairs can run side by side
     # without overwriting each other's index.

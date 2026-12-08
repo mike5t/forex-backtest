@@ -10,8 +10,8 @@ The package is deliberately small and layered:
 ``report``      equity curve, window table, CSV and JSON under ``out/``
 ``strategies``  the translated strategies, one module each
 
-The proof run is ``scripts/run_proof.py``; the captain's entry point is
-``notebooks/walkforward.ipynb``.
+The proof run is ``scripts/run_proof.py``; ``notebooks/walkforward.ipynb`` is the
+guided walkthrough.
 """
 
 from __future__ import annotations

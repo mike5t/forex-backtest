@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Run the full walk-forward proof on the captain's history.
+"""Run the full walk-forward proof on a pair's M1 history.
 
 This is the end-to-end example: load the IC Markets M1 export, resample it, optimise
 the EMA/ATR strategy on rolling four-week blocks, apply the parameters untouched to
@@ -11,7 +11,8 @@ Usage::
     python scripts/run_proof.py --pair GBPUSD
     python scripts/run_proof.py --start 2024-01-01 --end 2025-01-01 --out /tmp/try
 
-The data is read from the captain's raw directory by default and is never copied.
+The data is read from ``$FBT_DATA_DIR``, a local ``data/raw/`` checkout, or the
+committed synthetic sample, in that order, and is never copied into the repository.
 
 Sizing defaults to 0.5% fixed risk so that the weekly out-of-sample returns compound
 meaningfully; pass ``--sizing fixed_lots --lots 0.1`` to test a constant lot size.
@@ -30,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from fbt.costs import Costs  # noqa: E402
-from fbt.data import DEFAULT_RAW_DIR, load_pair, pair_spec  # noqa: E402
+from fbt.data import SAMPLE_DIR, load_pair, pair_spec, resolve_data_dir  # noqa: E402
 from fbt.report import verdict, write_report  # noqa: E402
 from fbt.strategies import EmaAtrCross  # noqa: E402
 from fbt.walkforward import WalkForwardConfig, run_walkforward  # noqa: E402
@@ -51,7 +52,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--train", default="28D")
     parser.add_argument("--validate", default="7D")
     parser.add_argument("--warmup", default="3D")
-    parser.add_argument("--data-dir", default=str(DEFAULT_RAW_DIR))
+    parser.add_argument("--data-dir", default=None,
+                        help="$FBT_DATA_DIR, else data/raw/, else the synthetic sample")
     parser.add_argument("--out", default=str(ROOT / "out"))
     parser.add_argument("--spread-pips", type=float, default=None)
     parser.add_argument("--slippage-pips", type=float, default=0.2)
@@ -73,6 +75,14 @@ def main() -> int:
     pairs = PROOF_PAIRS if args.pair == "both" else (args.pair.upper(),)
     out_root = Path(args.out)
     exit_code = 0
+    data_dir = resolve_data_dir(args.data_dir)
+    print(f"data directory: {data_dir}", flush=True)
+    if data_dir == SAMPLE_DIR:
+        print(
+            "WARNING: reading the committed SYNTHETIC sample. This exercises the "
+            "pipeline; its numbers are not a market result.",
+            flush=True,
+        )
 
     for pair in pairs:
         spec = pair_spec(pair)
@@ -100,7 +110,7 @@ def main() -> int:
         print(f"\n=== {pair} {args.timeframe} ===", flush=True)
         started = time.perf_counter()
         frame, resample_report = load_pair(
-            pair, args.timeframe, directory=args.data_dir,
+            pair, args.timeframe, directory=data_dir,
             start=args.start, end=args.end, with_report=True,
         )
         print(

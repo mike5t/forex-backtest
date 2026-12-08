@@ -221,7 +221,7 @@ class MyStrategy(PineStrategy):
 
 After the run, the instance is available as `result._strategy` (for a single
 backtest) or in each window's `WindowResult`; the notebook shows how to collect these
-into a CSV if the captain wants an alert history to compare with TradingView.
+into a CSV if you want an alert history to compare with TradingView.
 
 ## 5. Costs, sizing, and the `strategy(...)` declaration
 

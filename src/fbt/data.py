@@ -18,16 +18,47 @@ Bars are labelled by their **open** time, the same convention TradingView/Pine u
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-#: The captain's exports live outside the repository and are never copied into it.
-DEFAULT_RAW_DIR = Path(
-    "/home/miket5/github/firstmate/data/forexmind-scoreboard/raw"
-)
+#: Repository root, derived from this file so no absolute path is ever baked in.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+#: Where full broker exports are expected.  Real M1 history is not redistributed with
+#: this repository, so point this at your own export directory, either with the
+#: ``FBT_DATA_DIR`` environment variable or with each script's ``--data-dir`` flag.
+DEFAULT_RAW_DIR = Path(os.environ.get("FBT_DATA_DIR") or REPO_ROOT / "data" / "raw")
+
+#: A small deterministically generated sample, committed so the pipeline can be run
+#: end to end with no credentials and no licensed data.  See
+#: ``scripts/make_sample_data.py``; its numbers are synthetic and say nothing about
+#: any real market.
+SAMPLE_DIR = REPO_ROOT / "data" / "sample"
+
+
+def resolve_data_dir(directory: str | Path | None = None) -> Path:
+    """Return the directory a run should read its M1 exports from.
+
+    Precedence: an explicit ``directory`` argument, then ``$FBT_DATA_DIR``, then a
+    local ``data/raw/`` checkout, then the committed ``data/sample/``.  Falling back
+    to the sample is what lets a fresh clone run the whole study without any private
+    data; a run that lands there prints which directory it used, because results from
+    the sample are a pipeline check and not a market measurement.
+    """
+    if directory is not None:
+        return Path(directory)
+    env = os.environ.get("FBT_DATA_DIR")
+    if env:
+        return Path(env)
+    if (REPO_ROOT / "data" / "raw").is_dir():
+        return REPO_ROOT / "data" / "raw"
+    if SAMPLE_DIR.is_dir():
+        return SAMPLE_DIR
+    return DEFAULT_RAW_DIR
 
 #: Canonical timeframe name -> pandas offset alias used for flooring buckets.
 TIMEFRAMES: dict[str, str] = {
@@ -50,7 +81,7 @@ class PairSpec:
     ``pip`` is the price increment of one pip, ``contract_size`` the number of base
     currency units in one lot, and ``quote_currency`` the currency the P&L of this
     symbol is denominated in.  ``typical_spread_pips`` is only a default for the
-    cost model; real results should pass the spread the captain actually pays.
+    cost model; real results should pass the spread actually paid.
     """
 
     name: str
@@ -91,23 +122,37 @@ def pair_spec(pair: str) -> PairSpec:
 
 def data_path(
     pair: str,
-    directory: str | Path = DEFAULT_RAW_DIR,
-    pattern: str = "*{pair}_icmarkets-M1-No Session.csv",
+    directory: str | Path | None = None,
+    pattern: str | None = None,
 ) -> Path:
     """Return the export for ``pair`` in ``directory``.
 
     The exports embed the download date in the filename, so the newest matching file
-    is used.  Raises ``FileNotFoundError`` with the directory contents listed when
-    nothing matches, which is the usual failure when the raw directory moved.
+    is used.  Both plain and gzipped CSV are accepted.  ``directory`` defaults to
+    :func:`resolve_data_dir`, so an unconfigured checkout falls back to the committed
+    synthetic sample instead of failing.  Raises ``FileNotFoundError`` naming the
+    directory checked, which is the usual failure when the raw directory moved.
     """
-    directory = Path(directory)
-    matches = sorted(directory.glob(pattern.format(pair=pair.upper())))
+    directory = resolve_data_dir(directory)
+    patterns = (
+        [pattern]
+        if pattern
+        else [
+            "*{pair}_icmarkets-M1-No Session.csv",
+            "*{pair}_icmarkets-M1-No Session.csv.gz",
+        ]
+    )
+    matches: list[Path] = []
+    for one in patterns:
+        matches.extend(directory.glob(one.format(pair=pair.upper())))
     if not matches:
         raise FileNotFoundError(
             f"No IC Markets M1 export for {pair} in {directory}. "
-            f"Expected something like '2026.11.24{pair.upper()}_icmarkets-M1-No Session.csv'."
+            f"Expected something like '2026.11.24{pair.upper()}_icmarkets-M1-No Session.csv'. "
+            f"Set FBT_DATA_DIR or pass --data-dir to point at your own exports, or run "
+            f"scripts/make_sample_data.py to generate a synthetic sample."
         )
-    return matches[-1]
+    return sorted(matches)[-1]
 
 
 def load_m1(
@@ -219,8 +264,8 @@ class Session:
     support windows that wrap midnight, e.g. ``("22:00", "02:00")``.  ``days`` uses
     Monday=0.  Filtering is deliberately done in broker time because the exports are
     not timezone-tagged: pretending we know the DST state of every historical bar
-    would be an approximation dressed up as precision.  If the captain wants London
-    hours, pass the window expressed in broker time and say so in the report.
+    would be an approximation dressed up as precision.  For London hours, pass the
+    window expressed in broker time and say so in the report.
 
     Note that IC Markets opens at 22:00/23:00 Sunday in server time (the exact hour
     follows the US DST switch), so filtering out Sunday would silently drop the first
@@ -438,7 +483,7 @@ def load_pair(
     pair: str,
     timeframe: str = "M15",
     *,
-    directory: str | Path = DEFAULT_RAW_DIR,
+    directory: str | Path | None = None,
     session: Session | None = None,
     start: str | None = None,
     end: str | None = None,
@@ -448,8 +493,7 @@ def load_pair(
     """Convenience: load a pair's export from ``directory`` and resample it.
 
     The M1 frame is not returned, only the resampled frame, so peak memory stays low
-    for repeated experiments.  If the captain needs the raw bars, call :func:`load_m1`
-    directly.
+    for repeated experiments.  For the raw bars, call :func:`load_m1` directly.
     """
     spec = pair_spec(pair)
     path = data_path(pair, directory)
@@ -494,6 +538,8 @@ __all__ = [
     "DEFAULT_RAW_DIR",
     "OHLC",
     "PAIRS",
+    "REPO_ROOT",
+    "SAMPLE_DIR",
     "TIMEFRAMES",
     "PairSpec",
     "ResampleReport",
@@ -503,6 +549,7 @@ __all__ = [
     "load_pair",
     "pair_spec",
     "resample",
+    "resolve_data_dir",
     "source_gap",
     "split_by_index",
     "timeframe_delta",

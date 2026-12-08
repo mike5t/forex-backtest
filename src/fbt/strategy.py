@@ -30,7 +30,7 @@ Pine                                    Here
 
 Position sizing uses :class:`fbt.costs.Costs`: either a fixed lot size or a fixed
 percentage of equity risked against the protective stop.  Pine's ``qty`` argument is
-expressed in lots here, because that is what the captain trades.
+expressed in lots here, because a lot is the unit a retail forex broker trades.
 """
 
 from __future__ import annotations

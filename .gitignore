@@ -1,9 +1,44 @@
+# ---------------------------------------------------------------------------
+# Local data.  Full broker exports are not redistributable and never belong in
+# git.  Only data/sample/ (a small synthetic sample) is committed.
+# ---------------------------------------------------------------------------
 data/raw/
+data/cache/
+data/*.pkl
+
+# ---------------------------------------------------------------------------
+# Generated output: every report, table, chart and cache a run writes.
+# ---------------------------------------------------------------------------
 out/
+results/
+*.pkl
+
+# ---------------------------------------------------------------------------
+# Secrets and local configuration.  Nothing here should ever be committed.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+
+# ---------------------------------------------------------------------------
+# Python, tooling and OS litter.
+# ---------------------------------------------------------------------------
 .venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+build/
+dist/
 .ipynb_checkpoints/
 .pytest_cache/
 .ruff_cache/
-*.egg-info/
+.mypy_cache/
+.coverage
+htmlcov/
+*.log
+.DS_Store
+Thumbs.db

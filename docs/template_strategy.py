@@ -1,6 +1,6 @@
 """Template for translating a Pine Script strategy - copy this file and edit it.
 
-Pine source this template mirrors (replace it with the captain's script)::
+Pine source this template mirrors (replace it with your own script)::
 
     //@version=5
     strategy("Template", overlay=true, initial_capital=10000,
@@ -42,6 +42,8 @@ module docstring. See ``docs/PINE-TRANSLATION.md`` for the full mapping.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import numpy as np
 
 from .. import indicators as ta
@@ -60,7 +62,7 @@ class TemplateStrategy(PineStrategy):
     session_end: str = "16:00"
 
     #: Only parameters listed here are optimised on each training block.
-    PARAM_RANGES = {
+    PARAM_RANGES: ClassVar[dict[str, list]] = {
         "length": [10, 20, 30, 40],
         "atr_mult": [1.5, 2.0, 2.5, 3.0],
     }

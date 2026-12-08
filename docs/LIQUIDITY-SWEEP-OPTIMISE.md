@@ -1,6 +1,6 @@
 # Liquidity Sweep MSS FVG: can the inputs be tuned into an edge?
 
-The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the captain's Pine script at the values it was written with and found no edge: **the optimiser was pinned, so nothing was fitted.** This study asks the next question - is there a combination of the script's own four inputs that does have an edge - and answers it out of sample, one calendar year at a time, newest first.
+The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the Pine script at the values it was written with and found no edge: **the optimiser was pinned, so nothing was fitted.** This study asks the next question - is there a combination of the script's own four inputs that does have an edge - and answers it out of sample, one calendar year at a time, newest first.
 
 **Status:** complete: 2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015 (newest first). Rebuilt 2026-12-06 17:25 UTC.
 
@@ -120,7 +120,7 @@ Churn is the share of consecutive windows in which the optimiser changed that in
 * **Protocol**: the harness defaults from the fixed study - 28-day training block, 7-day validation block, 7-day step, 3 days of warmup, ruin stop at 10% of starting cash, out-of-sample equity stitched per slice. Optimised on the strategy's own metric (`Sharpe Ratio`) inside each training block.
 * **Comparison**: the identical windows re-run at the Pine defaults (`pivot_length=3`, `structure_length=5`, `max_wait_bars=30`, `reward_risk=2.0`) through the same code path, so the tuned-vs-fixed delta is paired by window.
 * **Costs**: realistic retail only - spread 0.6 pips GBPUSD / 0.7 USDJPY, 0.2 pips slippage per fill, 7 USD per lot round turn, 30:1 leverage, fixed 1 lot on 1,000,000 initial capital, entries at the signal bar's close. No M5 (cost and noise dominated it) and no Pine cost model (its 0.01% commission is more expensive than a real retail account, so it is not the optimistic case it sounds like).
-* **Data**: the captain's IC Markets M1 exports resampled segment-aware to M15 and H1, as in the fixed study.
+* **Data**: IC Markets M1 exports resampled segment-aware to M15 and H1, as in the fixed study.
 * **R** is a trade's P&L divided by the money at risk at entry, which is independent of account size and account currency. `R gross` adds the round-trip cost back, i.e. the edge before costs.
 
 ## 2026
@@ -568,7 +568,7 @@ Two details matter for reading the tables honestly. First, the optimiser sees fo
 ## Reproducing
 
 ```bash
-# one year at a time, newest first, writing and committing after each year
+# one year at a time, newest first, writing the report after each year
 python scripts/run_liquidity_sweep_optimise.py --out /path/to/results
 
 # one slice
@@ -576,4 +576,6 @@ python scripts/run_liquidity_sweep_optimise.py --years 2026 --pairs GBPUSD --tim
 ```
 
 Per-run artefacts (`summary.md`, `summary.json`, `windows.csv`, `trades.csv`, `equity_curve.png`) for every pair, timeframe, year and variant are written next to the study output, outside the repository.
+
+Data is read from `$FBT_DATA_DIR`, then `data/raw/`, then the committed synthetic sample; `--data-dir` overrides all three. The broker's bars are not redistributed with the repository, and `scripts/make_sample_data.py` generates a deterministic synthetic sample for running the pipeline end to end without them. Nothing is committed unless `--commit` is passed.
 

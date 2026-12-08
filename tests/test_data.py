@@ -140,7 +140,7 @@ REAL_DIR = d.DEFAULT_RAW_DIR
 
 
 @pytest.mark.skipif(not (REAL_DIR / "2026.11.24GBPUSD_icmarkets-M1-No Session.csv").exists(),
-                    reason="captain's IC Markets export not present")
+                    reason="IC Markets export not present")
 def test_real_export_smoke():
     frame = d.load_m1(d.data_path("GBPUSD"), pair="GBPUSD", end="2015-03-31")
     assert list(frame.columns) == list(d.OHLC)

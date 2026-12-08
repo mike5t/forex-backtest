@@ -1,6 +1,6 @@
 # Liquidity Sweep / MSS / FVG: honest walk-forward test
 
-The strategy is the captain's own Pine Script, recorded verbatim in
+The strategy is a Pine Script, recorded verbatim in
 [`strategies/pine/liquidity-sweep-mss-fvg.pine`](../strategies/pine/liquidity-sweep-mss-fvg.pine)
 and translated in
 [`src/fbt/strategies/liquidity_sweep_mss_fvg.py`](../src/fbt/strategies/liquidity_sweep_mss_fvg.py).
@@ -12,7 +12,7 @@ holds only the values the script was written with, so no parameter was ever fitt
 
 ## The short answer
 
-**No, there is no edge here.** Tested on eleven years of both pairs at the captain's
+**No, there is no edge here.** Tested on eleven years of both pairs at the script's
 own settings, the setup loses money, for a reason the funnel makes visible: it finds
 a 2R winner 30% of the time when it needs 33% before costs and 38% after them. If the
 chart showed a rising equity line, the display was doing the persuading: the same rules
@@ -20,7 +20,7 @@ at TradingView's own commission and slippage, with no spread at all, lose *more*
 the realistic retail model does, so the gap between the chart and this report cannot be
 a costing artifact.
 
-At M5, the timeframe the captain actually trades, the loss is statistically
+At M5, the script's primary timeframe, the loss is statistically
 unambiguous: mean -0.175R per trade over 6,699 out-of-sample GBPUSD trades
 (t = -11.3), and -0.167R over 2,355 USDJPY trades (t = -6.4) at a position size the
 account can carry. At M15 it also loses, less badly. At H1 it is a coin flip: +0.009R
@@ -52,10 +52,11 @@ does not, and the tuned run earns a lower mean R than the untuned one.
 
 ## What was run
 
-* **Data**: the captain's IC Markets M1 exports, read from
-  `/home/miket5/github/firstmate/data/forexmind-scoreboard/raw/` and never copied into
-  the repository. The segment-aware resampler cuts the series at weekend and holiday
-  gaps and drops partially covered buckets rather than inventing bars. Bar counts:
+* **Data**: IC Markets M1 exports, read from a local directory supplied with
+  `--data-dir` (or `$FBT_DATA_DIR`) and never copied into the repository. The bars are
+  a broker feed and are not redistributed here; section 8 explains how to supply your
+  own. The segment-aware resampler cuts the series at weekend and holiday gaps and
+  drops partially covered buckets rather than inventing bars. Bar counts:
   M5 884,965 GBPUSD / 884,121 USDJPY; M15 295,948 / 295,963; H1 74,105 / 74,117. The
   M5 GBPUSD resample dropped 4,420 partially covered buckets out of 889,385 rather than
   presenting them as full bars.
@@ -76,7 +77,7 @@ does not, and the tuned run earns a lower mean R than the untuned one.
   `process_orders_on_close = true` is reproduced with `trade_on_close=True`: the
   signal bar's own close is the entry price and the bracket is first evaluated on the
   following bar.
-* **Timeframes**: M5 primary (the captain's own timeframe), then M15 and H1 because the
+* **Timeframes**: M5 primary (the script's own timeframe), then M15 and H1 because the
   setups are structural rather than intraday. The 30-bar clock is 2h30m on M5, 7h30m
   on M15 and 30h on H1; section 2 reports what that actually costs.
 * **Two cost models, same sizing, so the difference is purely cost**:
@@ -98,8 +99,7 @@ does not, and the tuned run earns a lower mean R than the untuned one.
   are profitable, and at least 40% of the in-sample annualised return survives
   (`return_efficiency > 0.4`).
 
-Artefacts for every run are under
-`/home/miket5/github/firstmate/data/forex-liquidity-sweep-mss-fvg/results/<PAIR>/<TF>/<MODE>/`:
+Artefacts for every run are written under `<--out>/<PAIR>/<TF>/<MODE>/`:
 `summary.md`, `summary.json`, `windows.csv` (per-window parameters and IS/OOS stats),
 `trades.csv`, `equity_curve.png`, plus `study_record.json` with the setup funnel.
 The consolidated table is `results/study_combined.csv`.
@@ -221,7 +221,7 @@ all-in 2.8 (2.6 commission + 0.2 slippage). At M5 the Pine model is 66% more exp
 per trade than the realistic one and turns a -13.4% result into -21.0%. At H1, where
 the median stop is 52 pips, the same cost difference is 3.2% against 5.5% of risk and
 the results are within 0.8 percentage points of each other. The cost weight scales
-with 1/timeframe exactly as the captain suspected; the direction of the finding is
+with 1/timeframe, as expected; the direction of the finding is
 just that it is not the main problem.
 
 The honest accounting: the round trip costs 0.148R per trade on average at M5 on
@@ -339,14 +339,14 @@ only difference is the cost model. Pine's declaration is not the cheaper one:
 
 If anything the TradingView backtest was *pessimistic* about costs, not optimistic:
 `commission_value = 0.01` percent is 13 USD per side on a 130,000 USD lot, while a raw
-retail account pays about 3.50 USD per side plus a 0.6-pip spread. The captain's chart
+retail account pays about 3.50 USD per side plus a 0.6-pip spread. The TradingView chart
 was therefore not flattered by free trading. The gap it hid is the spread. The spread
 is real, 0.6 pips or 4.5% of the median M5 stop, but it is not what makes the strategy
 lose: section 4 shows it losing before costs too.
 
 The sizing assumption deserves stating: Pine's `default_qty_value = 1` is read here as
 one standard lot (100,000 base-currency units), which is how a CFD forex symbol such as
-IC Markets' quotes `1` on TradingView. If the captain's feed instead treats one
+IC Markets' quotes `1` on TradingView. If the data feed instead treats one
 contract as one unit, the absolute P&L shrinks by 100,000, but every percentage here is
 scale-invariant (costs scale with size too), so the conclusion is unchanged.
 
@@ -482,6 +482,13 @@ pipeline, with the same honest protocol:
 # the tests that pin the translation
 .venv/bin/python -m pytest tests/test_liquidity_sweep.py
 ```
+
+The runs read M1 exports from `$FBT_DATA_DIR`, then `data/raw/`, then the committed
+synthetic sample, in that order; `--data-dir` overrides all three. Exports must be
+named `*<PAIR>_icmarkets-M1-No Session.csv` (plain CSV or `.csv.gz`). If none is
+found the loader names the directory it checked and points at
+`scripts/make_sample_data.py`, which generates a deterministic synthetic sample so
+the pipeline can be exercised end to end without the broker's data.
 
 The study ran on 2026-12-06 and took about 35 minutes wall clock for the eighteen
 walk-forward runs on this machine, split into one process per pair.

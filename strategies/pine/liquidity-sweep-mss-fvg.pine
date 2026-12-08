@@ -254,8 +254,8 @@ if longEntry
         array.pop(signalLog)
     alert("BUY signal | " + syminfo.ticker + " | " + jhbTime + " SAST | Entry: " + str.tostring(activeEntry, format.mintick) + " | SL: " + str.tostring(activeStop, format.mintick) + " | TP: " + str.tostring(activeTarget, format.mintick), alert.freq_once_per_bar_close)
 
-// NOTE (firstmate): the source above ends after the long-entry block. The remaining
-// sections of the captain's script are display-only and were not transcribed:
+// NOTE: the source above ends after the long-entry block. The remaining sections of
+// the original script are display-only and were not transcribed:
 // plotshape BUY/SELL markers, the TP/SL measurement boxes, the swing/FVG plots and fills,
 // the live dashboard table (position.top_right) and the signal-history table
 // (position.bottom_right, Africa/Johannesburg timestamps). None of them affect trades.

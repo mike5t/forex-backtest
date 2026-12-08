@@ -1,15 +1,15 @@
 # Proof run: an honest test of one toy strategy
 
 This is the worked example the harness was built around: the EMA/ATR cross in
-`src/fbt/strategies/ema_atr.py`, tested end to end on both of the captain's pairs.
+`src/fbt/strategies/ema_atr.py`, tested end to end on both pairs.
 Nothing here was tuned to look good. A negative result is a successful proof; the
 harness is the deliverable, and this example shows that it can say "no".
 
 ## What was run
 
-* **Data**: the captain's IC Markets M1 exports, in full, from 2015-01-02 to
-  2026-11-24. Never copied into this repo; read from
-  `/home/miket5/github/firstmate/data/forexmind-scoreboard/raw/`.
+* **Data**: IC Markets M1 exports, in full, from 2015-01-02 to 2026-11-24. Never
+  copied into this repo; read from a local directory supplied with `--data-dir` or
+  `$FBT_DATA_DIR`. The bars are a broker feed and are not redistributed here.
 * **Timeframe**: M15, built by the segment-aware resampler. GBPUSD: 4,433,529 M1 bars
   became 295,948 M15 bars (626 trading segments, 593 partial buckets dropped).
   USDJPY: 4,431,415 M1 bars became 295,963 M15 bars (626 segments, 592 dropped).
@@ -118,7 +118,7 @@ edge, a negative out-of-sample result, and a profit factor below 1 after costs.
 
 ## Caveats
 
-* Costs are plausible retail numbers, not the captain's exact account. With a wider
+* Costs are plausible retail numbers, not any specific account. With a wider
   spread or more slippage the result gets worse, not better.
 * The account currency for USDJPY is JPY (the pair's quote currency), so its equity
   figures are in JPY. Percentage returns and all risk statistics are unaffected.

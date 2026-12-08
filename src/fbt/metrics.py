@@ -1,4 +1,4 @@
-"""Statistics that answer the question the captain actually asks.
+"""Statistics that answer the questions a tradeable edge has to answer.
 
 Per window we report the things a scalper judges a system by: return, win rate,
 profit factor, maximum drawdown and number of trades.  On the stitched out-of-sample

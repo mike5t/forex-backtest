@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Can the Liquidity Sweep / MSS / FVG setup be tuned into an edge?
 
-The fixed-input study (``docs/LIQUIDITY-SWEEP.md``) ran the strategy at the captain's
+The fixed-input study (``docs/LIQUIDITY-SWEEP.md``) ran the strategy at the script's
 own settings and found no edge: the optimiser was pinned, so nothing was fitted and
 the out-of-sample result was the strategy's honest edge.  This study turns the
 optimiser on and asks the next question: **is there a set of the script's four inputs
@@ -25,7 +25,7 @@ Delivery by calendar year
 -------------------------
 The study runs one calendar year at a time, newest first (2026, 2025, ... 2015).  Each
 year writes its own JSON, its full per-run artefacts, an updated cumulative CSV and an
-updated Markdown report the moment it finishes, and commits the report.  The captain
+updated Markdown report the moment it finishes, and optionally commits it.  A reader
 can therefore read 2026 while 2025 is still computing.  Every year's run starts again
 at the configured initial cash, so a year is an independent measurement (and a year
 that ruins is reported as ruined rather than carried into the next).
@@ -45,6 +45,7 @@ Usage::
 
     python scripts/run_liquidity_sweep_optimise.py --out /path/to/results
     python scripts/run_liquidity_sweep_optimise.py --years 2026 --timeframes M15
+    python scripts/run_liquidity_sweep_optimise.py --commit   # commit reports per year
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from run_liquidity_sweep import build_costs, cost_per_trade_pips  # noqa: E402
 
-from fbt.data import DEFAULT_RAW_DIR, load_pair, pair_spec  # noqa: E402
+from fbt.data import load_pair, pair_spec, resolve_data_dir  # noqa: E402
 from fbt.report import write_report  # noqa: E402
 from fbt.strategies import (  # noqa: E402
     PINE_DEFAULTS,
@@ -492,7 +493,7 @@ def render_markdown(all_records: list[dict], *, status: str, complete: bool) -> 
     lines.append("# Liquidity Sweep MSS FVG: can the inputs be tuned into an edge?\n")
     lines.append(
         "The fixed-input study in [`LIQUIDITY-SWEEP.md`](LIQUIDITY-SWEEP.md) ran the "
-        "captain's Pine script at the values it was written with and found no edge: "
+        "Pine script at the values it was written with and found no edge: "
         "**the optimiser was pinned, so nothing was fitted.** This study asks the next "
         "question - is there a combination of the script's own four inputs that does "
         "have an edge - and answers it out of sample, one calendar year at a time, "
@@ -567,7 +568,7 @@ def render_markdown(all_records: list[dict], *, status: str, complete: bool) -> 
         "and noise dominated it) and no Pine cost model (its 0.01% commission is more "
         "expensive than a real retail account, so it is not the optimistic case it "
         "sounds like).\n"
-        "* **Data**: the captain's IC Markets M1 exports resampled segment-aware to "
+        "* **Data**: IC Markets M1 exports resampled segment-aware to "
         "M15 and H1, as in the fixed study.\n"
         "* **R** is a trade's P&L divided by the money at risk at entry, which is "
         "independent of account size and account currency. `R gross` adds the "
@@ -656,7 +657,7 @@ def render_markdown(all_records: list[dict], *, status: str, complete: bool) -> 
     lines.append("## Reproducing\n")
     lines.append("```bash")
     lines.append(
-        "# one year at a time, newest first, writing and committing after each year\n"
+        "# one year at a time, newest first, writing the report after each year\n"
         "python scripts/run_liquidity_sweep_optimise.py --out /path/to/results\n\n"
         "# one slice\n"
         "python scripts/run_liquidity_sweep_optimise.py --years 2026 --pairs GBPUSD "
@@ -667,6 +668,13 @@ def render_markdown(all_records: list[dict], *, status: str, complete: bool) -> 
         "Per-run artefacts (`summary.md`, `summary.json`, `windows.csv`, `trades.csv`, "
         "`equity_curve.png`) for every pair, timeframe, year and variant are written "
         "next to the study output, outside the repository.\n"
+    )
+    lines.append(
+        "Data is read from `$FBT_DATA_DIR`, then `data/raw/`, then the committed "
+        "synthetic sample; `--data-dir` overrides all three. The broker\'s bars are not "
+        "redistributed with the repository, and `scripts/make_sample_data.py` "
+        "generates a deterministic synthetic sample for running the pipeline end to "
+        "end without them. Nothing is committed unless `--commit` is passed.\n"
     )
     return "\n".join(lines)
 
@@ -932,20 +940,12 @@ def load_frame(
 
 
 def append_status(path: Path | None, state: str, message: str) -> None:
-    """Append one firstmate status line (and mirror it into the fleet ledger)."""
+    """Append one progress line to an optional status file."""
     if path is None:
         return
     line = f"{state} [at={int(time.time())}]: {message}"
     with path.open("a") as handle:
         handle.write(line + "\n")
-    ledger = Path("/home/miket5/github/firstmate/bin/fm-fleet-ledger.sh")
-    config = Path("/home/miket5/github/firstmate/config")
-    if ledger.exists():
-        subprocess.run(
-            [str(ledger), "appended", str(config), str(path)],
-            check=False,
-            capture_output=True,
-        )
 
 
 def git_commit(report: Path, message: str, *, enabled: bool) -> bool:
@@ -1027,10 +1027,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pairs", default=",".join(PAIRS))
     parser.add_argument("--timeframes", default=",".join(TIMEFRAMES))
     parser.add_argument("--out", default=str(ROOT / "out" / "liquidity-sweep-optimise"))
-    parser.add_argument("--data-dir", default=str(DEFAULT_RAW_DIR))
+    parser.add_argument("--data-dir", default=None,
+                        help="$FBT_DATA_DIR, else data/raw/, else the synthetic sample")
     parser.add_argument("--report", default=str(REPORT_PATH))
     parser.add_argument("--status-file", default=None)
-    parser.add_argument("--no-commit", action="store_true")
+    parser.add_argument("--commit", action="store_true",
+                        help="commit the regenerated Markdown report after each year "
+                             "(off by default: a run should not write to your git history "
+                             "unless you ask it to)")
     parser.add_argument(
         "--render-only",
         action="store_true",
@@ -1047,6 +1051,8 @@ def main() -> int:
     report_path = Path(args.report)
     status_file = Path(args.status_file) if args.status_file else None
     out_root.mkdir(parents=True, exist_ok=True)
+    data_dir = resolve_data_dir(args.data_dir)
+    print(f"data directory: {data_dir}", flush=True)
     started_all = time.perf_counter()
 
     if args.render_only:
@@ -1077,7 +1083,7 @@ def main() -> int:
     probe_frames: dict[tuple[str, str], pd.DataFrame] = {}
     for pair, timeframe in itertools.product(pairs, timeframes):
         frame, meta = load_frame(
-            pair, timeframe, cache_dir=out_root / "cache", data_dir=Path(args.data_dir)
+            pair, timeframe, cache_dir=out_root / "cache", data_dir=data_dir
         )
         probe_frames[(pair, timeframe)] = frame
         print(f"loaded {pair} {timeframe}: {meta['bars']:,} bars "
@@ -1095,7 +1101,7 @@ def main() -> int:
         for pair, timeframe in itertools.product(pairs, timeframes):
             frame = probe_frames[(pair, timeframe)]
             _, meta = load_frame(
-                pair, timeframe, cache_dir=out_root / "cache", data_dir=Path(args.data_dir)
+                pair, timeframe, cache_dir=out_root / "cache", data_dir=data_dir
             )
             print(f"\n=== {year} {pair} {timeframe} ===", flush=True)
             record = run_slice(
@@ -1145,7 +1151,7 @@ def main() -> int:
         committed = git_commit(
             report_path,
             f"docs(liquidity-sweep): tuning study {year} results",
-            enabled=not args.no_commit,
+            enabled=args.commit,
         )
         if not committed:
             with (out_root / "COMMIT-FAILURES").open("a") as handle:
